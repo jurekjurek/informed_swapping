@@ -13,10 +13,15 @@ from scipy.linalg import eigh
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(HERE.parent))
 
 from BARK import BARK
 from SKQD import SKQD
+from counterexample_plots import first_dimension, run_seeds, with_initial_point
 from hamiltonian_10qubit import make_counterexample
+
+# Runs of each stochastic BARK variant, one per seed.
+STOCHASTIC_RUNS = 50
 
 
 def exact_ground_state(m: int, dimension: int, ids: dict[str, int]) -> tuple[float, np.ndarray]:
@@ -53,6 +58,16 @@ def write_curve(path: Path, pool_sizes: np.ndarray, fidelities: np.ndarray,
         writer = csv.writer(stream)
         writer.writerow(["D", "fidelity"])
         writer.writerows(rows)
+
+
+def write_runs(path: Path, seeds, runs: list) -> None:
+    """One curve per seed, initial state included, as columns seed, D, fidelity."""
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["seed", "D", "fidelity"])
+        for seed, (sizes, fidelities) in zip(seeds, runs):
+            writer.writerows((seed, int(size), float(fidelity))
+                             for size, fidelity in zip(sizes, fidelities))
 
 
 def main() -> dict[str, object]:
@@ -93,12 +108,39 @@ def main() -> dict[str, object]:
         max_pool_size=target_pool_size,
     )
 
+    imaginary_time_bark = BARK(hamiltonian)
+    imaginary_time_sizes, imaginary_time_fidelities = imaginary_time_bark.imaginary_time_bark_run(
+        correct_state=ground_state,
+        initial_state_index=ids["s"],
+        max_pool_size=target_pool_size,
+    )
+
+    # The stochastic variants sample the next state, so each is run once per seed.
+    stochastic_seeds = range(seed + 1, seed + 1 + STOCHASTIC_RUNS)
+    stochastic_runs = {}
+    for method, runner, filename in (
+            ("Stochastic Energy-BARK", BARK.full_bark_run, "stochastic_bark_fidelity.csv"),
+            ("Stochastic Amplitude-BARK", BARK.simplified_bark_run,
+             "stochastic_amplitude_bark_fidelity.csv"),
+            ("Stochastic Imaginary-Time BARK", BARK.imaginary_time_bark_run,
+             "stochastic_imaginary_time_bark_fidelity.csv")):
+        stochastic_bark = BARK(hamiltonian, stochastic=True)
+        results = run_seeds(lambda: runner(stochastic_bark, correct_state=ground_state,
+                                           initial_state_index=ids["s"],
+                                           max_pool_size=target_pool_size),
+                            stochastic_seeds)
+        stochastic_runs[method] = [with_initial_point(*result, initial_fidelity)
+                                   for result in results]
+        write_runs(output / filename, stochastic_seeds, stochastic_runs[method])
+
     write_curve(output / "skqd_fidelity.csv", skqd_sizes, skqd_fidelities,
                 initial_fidelity)
     write_curve(output / "bark_fidelity.csv", energy_sizes, energy_fidelities,
                 initial_fidelity)
     write_curve(output / "amplitude_bark_fidelity.csv", amplitude_sizes,
                 amplitude_fidelities, initial_fidelity)
+    write_curve(output / "imaginary_time_bark_fidelity.csv", imaginary_time_sizes,
+                imaginary_time_fidelities, initial_fidelity)
 
     def first_above_half(sizes: np.ndarray, fidelities: np.ndarray) -> int | None:
         found = np.flatnonzero(np.asarray(fidelities) > 0.5 + 1e-10)
@@ -110,7 +152,14 @@ def main() -> dict[str, object]:
             "SKQD": "SKQD.full_skqd_run",
             "Energy-BARK": "BARK.full_bark_run",
             "Amplitude-BARK": "BARK.simplified_bark_run",
+            "Stochastic Energy-BARK": "BARK(..., stochastic=True).full_bark_run",
+            "Stochastic Amplitude-BARK": "BARK(..., stochastic=True).simplified_bark_run",
+            "Imaginary-Time BARK": "BARK.imaginary_time_bark_run (tau = 0.3)",
+            "Stochastic Imaginary-Time BARK":
+                "BARK(..., stochastic=True).imaginary_time_bark_run (tau = 0.3)",
         },
+        "stochastic_bark_runs": STOCHASTIC_RUNS,
+        "stochastic_bark_first_seed": seed + 1,
         "m": m,
         "qubits": 10,
         "hamiltonian_dimension": int(hamiltonian.shape[0]),
@@ -125,11 +174,18 @@ def main() -> dict[str, object]:
             "SKQD": int(skqd_sizes[-1]) if skqd_sizes.size else 1,
             "Energy-BARK": int(energy_sizes[-1]) if energy_sizes.size else 1,
             "Amplitude-BARK": int(amplitude_sizes[-1]) if amplitude_sizes.size else 1,
+            "Imaginary-Time BARK": (int(imaginary_time_sizes[-1])
+                                    if imaginary_time_sizes.size else 1),
         },
         "first_dimension_with_fidelity_above_one_half": {
             "SKQD": first_above_half(skqd_sizes, skqd_fidelities),
             "Energy-BARK": first_above_half(energy_sizes, energy_fidelities),
             "Amplitude-BARK": first_above_half(amplitude_sizes, amplitude_fidelities),
+            "Imaginary-Time BARK": first_above_half(imaginary_time_sizes,
+                                                    imaginary_time_fidelities),
+            # Median and range over the seeds.
+            **{method: first_dimension(method_runs, 0.5 + 1e-10)
+               for method, method_runs in stochastic_runs.items()},
         },
     }
     (output / "summary.json").write_text(json.dumps(result, indent=2) + "\n",

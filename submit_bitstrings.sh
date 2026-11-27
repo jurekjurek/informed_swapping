@@ -25,6 +25,14 @@
 # Unlike the fixed-target study, these runs grow a pool proportional to the
 # Hilbert space, so MAX_FRACTION is the knob that decides the cost: halving it
 # takes roughly an order of magnitude off the largest cells.
+#
+# The defaults below are study v5: imaginary-time BARK against SKQD (and the
+# ceiling), on exactly the Hamiltonians and initial states of v4 -- their
+# selection is copied over from SELECTION_FROM -- ending in the paper figures
+# in PAPER_FIGURES/. v4 was the same study with BARK_VARIANTS="full simplified",
+# SHARD_DIR=bitstring_shards_heisenberg_balanced_runs,
+# OUTPUT=equal_bitstrings_heisenberg_results_balanced_runs.csv and
+# OUTPUT_ROOT=equal_bitstrings_plots_heisenberg_balanced_runs.
 # ---------------------------------------------------------------------------
 #SBATCH --job-name=debunk-sqkd-bits
 #SBATCH --ntasks=1
@@ -43,6 +51,7 @@ DELTAS=${DELTAS:-"0 0.5 1 2 5 10"}            # XXZ anisotropies
 DISTANCES=${DISTANCES:-"1 2 3"}               # largest bond distances; 1 = nearest neighbours
 NUM_INITIAL_STATES=${NUM_INITIAL_STATES:-6}   # from each end of the overlap distribution
 N_REPEATS=${N_REPEATS:-3}                     # SKQD trajectories per run
+BARK_VARIANTS=${BARK_VARIANTS:-"imaginary-time"}  # any of: full simplified imaginary-time
 GRID_POINTS=${GRID_POINTS:-30}                # budgets at which the curves are read
 MAX_FRACTION=${MAX_FRACTION:-0.5}             # largest budget, as a fraction of 2^N
 NUM_JOBS=${NUM_JOBS:-40}                      # shards the study is split into
@@ -62,9 +71,14 @@ PLAN_TIME=${PLAN_TIME:-02:00:00}
 BALANCE=${BALANCE:-cost}                 # cost (load-balanced) or stratified
 DENSE_LIMIT=${DENSE_LIMIT:-4096}         # dimension up to which SKQD gets the
                                          # full eigendecomposition; 0 disables
-SHARD_DIR=${SHARD_DIR:-bitstring_shards_heisenberg_balanced_runs}
-OUTPUT=${OUTPUT:-equal_bitstrings_heisenberg_results_balanced_runs.csv}
-OUTPUT_ROOT=${OUTPUT_ROOT:-equal_bitstrings_plots_heisenberg_balanced_runs}
+SHARD_DIR=${SHARD_DIR:-bitstring_shards_heisenberg_v5}
+OUTPUT=${OUTPUT:-equal_bitstrings_heisenberg_results_v5.csv}
+OUTPUT_ROOT=${OUTPUT_ROOT:-equal_bitstrings_plots_heisenberg_v5}
+PAPER_FIGURES=${PAPER_FIGURES:-PaperFigures_v5}  # where PaperFigures.py writes; empty -> skip
+# Shard folder of an earlier study whose selection of Hamiltonians and initial
+# states (balanced_runs.csv) is copied into SHARD_DIR before planning, so that
+# both studies run the very same cells. Empty, or no table there -> select anew.
+SELECTION_FROM=${SELECTION_FROM:-bitstring_shards_heisenberg_balanced_runs}
 PYTHON=${PYTHON:-python}
 EXTRA_ARGS=${EXTRA_ARGS:-}               # e.g. "--overwrite" or "--no-resume"
 # ---------------------------------------------------------------------------
@@ -77,6 +91,7 @@ STUDY_ARGS=(
   --distances $DISTANCES
   --num-initial-states "$NUM_INITIAL_STATES"
   --n-repeats "$N_REPEATS"
+  --bark-variants $BARK_VARIANTS
   --grid-points "$GRID_POINTS"
   --max-fraction "$MAX_FRACTION"
   --num-jobs "$NUM_JOBS"
@@ -126,6 +141,17 @@ fi
 # ---------------------------- submission mode ------------------------------
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 
+# Take over the selection of an earlier study, unless this one has its own.
+mkdir -p "$SHARD_DIR"
+if [[ -n "$SELECTION_FROM" && ! -e "$SHARD_DIR/balanced_runs.csv" ]]; then
+  if [[ -e "$SELECTION_FROM/balanced_runs.csv" ]]; then
+    cp "$SELECTION_FROM/balanced_runs.csv" "$SHARD_DIR/balanced_runs.csv"
+    echo "copied the selection of $SELECTION_FROM into $SHARD_DIR"
+  else
+    echo "WARNING: no $SELECTION_FROM/balanced_runs.csv; the plan job selects anew" >&2
+  fi
+fi
+
 # Show the split and stop, if asked.
 if [[ "${1:-}" == "--plan" ]]; then
   exec "$PYTHON" EqualNumberOfBitstrings.py plan "${STUDY_ARGS[@]}"
@@ -162,21 +188,25 @@ echo "submitted array job $ARRAY_JOB ($ARRAY_SPEC: $NUM_JOBS shards, $SHARDS_PER
 echo "  $TASK_CPUS cores / $TASK_MEM each; runs after the plan job succeeds)"
 
 # Merge once every task has succeeded, then draw the figures from the merged
-# CSV. afterok means a failed task blocks both, so partial results are never
-# silently written out -- or plotted -- as if complete.
+# CSV: the paper figures first, since they are what the study is for, then the
+# per-cluster figures. afterok means a failed task blocks all of it, so partial
+# results are never silently written out -- or plotted -- as if complete.
+PAPER_STEP=""
+[[ -n "$PAPER_FIGURES" ]] && PAPER_STEP="$PYTHON PaperFigures.py --data '$OUTPUT' --output '$PAPER_FIGURES' && "
 MERGE_JOB=$(sbatch --parsable \
   --dependency="afterok:${ARRAY_JOB}" \
   --job-name=debunk-sqkd-bits-merge \
-  --time=02:00:00 --mem=8G --cpus-per-task=1 \
+  --time=04:00:00 --mem=8G --cpus-per-task=1 \
   ${PARTITION:+--partition="$PARTITION"} \
   --output="logs/merge_%j.out" --error="logs/merge_%j.err" \
-  --wrap="cd '$PWD' && $PYTHON EqualNumberOfBitstrings.py merge ${STUDY_ARGS[*]} --output '$OUTPUT' && $PYTHON EqualNumberOfBitstrings.py plot ${STUDY_ARGS[*]} --output '$OUTPUT' --output-root '$OUTPUT_ROOT'")
+  --wrap="cd '$PWD' && $PYTHON EqualNumberOfBitstrings.py merge ${STUDY_ARGS[*]} --output '$OUTPUT' && ${PAPER_STEP}$PYTHON EqualNumberOfBitstrings.py plot ${STUDY_ARGS[*]} --output '$OUTPUT' --output-root '$OUTPUT_ROOT'")
 echo "submitted merge job $MERGE_JOB (runs after the array succeeds)"
 echo
 echo "watch:   squeue -j $PLAN_JOB,$ARRAY_JOB,$MERGE_JOB"
 echo "logs:    logs/"
 echo "result:  $OUTPUT"
 echo "figures: $OUTPUT_ROOT/"
+[[ -n "$PAPER_FIGURES" ]] && echo "paper:   $PAPER_FIGURES/"
 echo
 echo "If some tasks time out, raise TIME (or lower MAX_FRACTION) and re-run"
 echo "./submit_bitstrings.sh -- finished shards in $SHARD_DIR are skipped, and a"

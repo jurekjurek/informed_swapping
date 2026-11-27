@@ -1,14 +1,20 @@
-"""Compare SKQD and two BARK selection rules on the 10-qubit counterexample.
+"""Compare SKQD and three BARK selection rules on the 10-qubit counterexample.
 
 Run from the repository root with the ``bark-counterexample`` environment:
 
     conda run -n bark-counterexample python couterexample/counterexample.py
 
-The script writes fidelity and infidelity plots, ``fidelity.csv`` and
-``summary.json`` next to this file. BARK's amplitude rule is the largest matrix element
+The script writes fidelity and infidelity plots (PNG and PDF, in the style of
+PaperFigures.py), ``fidelity.csv`` and ``summary.json`` next to this file. BARK's
+amplitude rule is the largest matrix element
 ``max_{y already expanded} |H_xy|`` on the current global frontier.  Ties are
 resolved by the existing stable frontier order. Energy-BARK uses the package's
-existing greedy two-dimensional energy-improvement score.
+existing greedy two-dimensional energy-improvement score. Imaginary-Time BARK
+(``BARK.imaginary_time_bark_run``, tau = 0.3) ranks by the weight that imaginary-time
+evolution of the two-level system (lowest pooled diagonal, candidate) puts on the
+candidate. The stochastic variants of all three (``BARK(..., stochastic=True)``)
+sample the next state instead; they are run once per seed and plotted as the
+median over the seeds.
 """
 
 from __future__ import annotations
@@ -19,10 +25,7 @@ import math
 from pathlib import Path
 import sys
 
-import matplotlib.pyplot as plt
-from matplotlib.ticker import LogLocator, NullLocator
 import numpy as np
-import pandas as pd
 import scipy.sparse as sp
 from qiskit.quantum_info import SparsePauliOp
 
@@ -32,17 +35,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from BARK import BARK
 from SKQD import SKQD
-from PaperFigures import (apply_style as apply_paperfigures_style,
-                          draw_line as draw_paperfigures_line,
-                          style as style_paperfigures_axis)
-
-
-STUDY_ALGORITHMS = {
-    "SKQD": ("#eb6834", "s", "--"),
-    "Amplitude-BARK": ("#3aa66f", "^", "-."),
-    "Energy-BARK": ("#2a78d6", "o", "-"),
-}
-STUDY_GRID_KWARGS = dict(color="#c9c8c3", linewidth=0.6, alpha=0.7)
+from PaperFigures import MUTED_INK
+from counterexample_plots import (comparison_figure, first_dimension, run_seeds,
+                                  save_figure, with_initial_point)
 
 
 def generate_compare(
@@ -54,8 +49,13 @@ def generate_compare(
     max_bark_applications: int = 1023,
     target_fidelity: float = 0.995,
     interaction_penalty: float = 81.0,
+    stochastic_runs: int = 50,
 ) -> dict[str, object]:
-    """Run repository SKQD, energy-BARK, and amplitude-BARK on the counterexample."""
+    """
+    Run repository SKQD, energy-, amplitude- and imaginary-time BARK on the counterexample,
+    and each BARK variant's stochastic version once per seed
+    ``seed + 1, ..., seed + stochastic_runs``.
+    """
     destination = Path(output_dir) if output_dir is not None else Path(__file__).resolve().parent
     destination.mkdir(parents=True, exist_ok=True)
 
@@ -100,24 +100,26 @@ def generate_compare(
     exact_energy = -0.5 + (n_qubits - 1) * local_energy
 
     initial_fidelity = float(abs(exact_ground[0]) ** 2)
+    dimension = 2**n_qubits
+    max_pool_size = min(dimension, max_bark_applications + 1)
+    stochastic_seeds = range(seed + 1, seed + 1 + stochastic_runs)
+    # method -> one (subspace dimensions, fidelities) per run, initial state included
+    runs: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {}
     all_rows: list[dict[str, object]] = []
 
-    def append_curve(method: str, pool_sizes: np.ndarray,
-                     fidelities: np.ndarray) -> None:
-        all_rows.append({
-            "method": method,
-            "iteration": 0,
-            "subspace_dim": 1,
-            "fidelity": initial_fidelity,
-        })
+    def record(method: str, pool_sizes: np.ndarray, fidelities: np.ndarray,
+               run_seed: int | None = None) -> None:
+        sizes, values = with_initial_point(pool_sizes, fidelities, initial_fidelity)
+        runs.setdefault(method, []).append((sizes, values))
         all_rows.extend(
             {
                 "method": method,
+                "seed": "" if run_seed is None else run_seed,
                 "iteration": index,
                 "subspace_dim": int(size),
                 "fidelity": float(fidelity),
             }
-            for index, (size, fidelity) in enumerate(zip(pool_sizes, fidelities), start=1)
+            for index, (size, fidelity) in enumerate(zip(sizes, values))
         )
 
     # Use the repository's primary implementations directly. The Hamiltonian
@@ -130,136 +132,45 @@ def generate_compare(
         t=skqd_dt,
         n_shots=shots,
         correct_state=exact_ground,
-        max_pool_size=2**n_qubits,
+        max_pool_size=dimension,
         max_iterations=max_skqd_iterations,
     )
-    append_curve("SKQD", skqd_sizes, skqd_fidelities)
+    record("SKQD", skqd_sizes, skqd_fidelities, seed)
 
-    energy_bark = BARK(hamiltonian)
-    energy_sizes, energy_fidelities = energy_bark.full_bark_run(
-        correct_state=exact_ground,
-        initial_state_index=0,
-        max_pool_size=min(2**n_qubits, max_bark_applications + 1),
-    )
-    append_curve("Energy-BARK", energy_sizes, energy_fidelities)
-
-    amplitude_bark = BARK(hamiltonian)
-    amplitude_sizes, amplitude_fidelities = amplitude_bark.simplified_bark_run(
-        correct_state=exact_ground,
-        initial_state_index=0,
-        max_pool_size=min(2**n_qubits, max_bark_applications + 1),
-    )
-    append_curve("Amplitude-BARK", amplitude_sizes, amplitude_fidelities)
-
-    def first_flip_dimension(pool_sizes: np.ndarray, method: str) -> int | None:
-        # This Hamiltonian's qubit-0=0 sector captures at most half of the
-        # exact ground-state weight. The first recorded point over 1/2 must
-        # therefore contain at least one q0=1 basis state.
-        rows = [row for row in all_rows if row["method"] == method]
-        return next(
-            (int(row["subspace_dim"]) for row in rows if row["fidelity"] > 0.5 + 1e-10),
-            None,
-        )
-
-    amplitude_flip_dim = first_flip_dimension(amplitude_sizes, "Amplitude-BARK")
-    energy_flip_dim = first_flip_dimension(energy_sizes, "Energy-BARK")
-    skqd_flip_dim = first_flip_dimension(skqd_sizes, "SKQD")
+    bark_runners = {"Energy-BARK": BARK.full_bark_run,
+                    "Amplitude-BARK": BARK.simplified_bark_run,
+                    "Imaginary-Time BARK": BARK.imaginary_time_bark_run}
+    for method, runner in bark_runners.items():
+        arguments = dict(correct_state=exact_ground, initial_state_index=0,
+                         max_pool_size=max_pool_size)
+        record(method, *runner(BARK(hamiltonian), **arguments))
+        stochastic_bark = BARK(hamiltonian, stochastic=True)
+        results = run_seeds(lambda: runner(stochastic_bark, **arguments), stochastic_seeds)
+        for run_seed, result in zip(stochastic_seeds, results):
+            record(f"Stochastic {method}", *result, run_seed)
 
     csv_path = destination / "fidelity.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
         writer = csv.DictWriter(
             csv_file,
-            fieldnames=["method", "iteration", "subspace_dim", "fidelity"],
+            fieldnames=["method", "seed", "iteration", "subspace_dim", "fidelity"],
         )
         writer.writeheader()
         writer.writerows(all_rows)
 
     plot_path = destination / "comparison.png"
-    fig, axis = plt.subplots(figsize=(9.2, 5.6), constrained_layout=True)
-    colors = {"SKQD": "#0072B2", "Amplitude-BARK": "#D55E00", "Energy-BARK": "#009E73"}
-    for method in ("SKQD", "Amplitude-BARK", "Energy-BARK"):
-        rows = [row for row in all_rows if row["method"] == method]
-        axis.plot(
-            [row["subspace_dim"] for row in rows],
-            [row["fidelity"] for row in rows],
-            marker="o" if len(rows) < 30 else None,
-            markersize=3,
-            linewidth=2,
-            label=method,
-            color=colors[method],
-        )
-    axis.axvline(512, color="#777777", linestyle="--", linewidth=1)
-    axis.annotate("512 states with qubit 0 = 0", xy=(512, 0.5), xytext=(24, 0.35),
-                  arrowprops={"arrowstyle": "->", "color": "#555555"}, fontsize=9)
-    axis.set_xscale("log", base=2)
-    axis.set(
-        xlabel="Selected subspace dimension",
-        ylabel="Ground-state fidelity",
-        title="",
-        xlim=(1, 1024),
-        ylim=(0, 1.02),
-    )
-    axis.grid(True, alpha=0.25)
-    axis.legend(frameon=False)
-    fig.savefig(plot_path, dpi=180)
-    plt.close(fig)
+    fig, axis = comparison_figure(runs, dimension, quantity="fidelity")
+    # The qubit-0=0 sector holds at most half of the ground-state weight.
+    sector = (dimension // 2) / dimension
+    axis.axvline(sector, color=MUTED_INK, linestyle="--", linewidth=0.8, zorder=1)
+    axis.text(sector / 1.08, 0.15, f"{dimension // 2} states\nwith qubit 0 = 0",
+              ha="right", va="center", color=MUTED_INK, fontsize=7)
+    save_figure(fig, plot_path)
 
     infidelity_plot_path = destination / "infidelity_vs_bitstrings.png"
-    apply_paperfigures_style()
-    fig, axis = plt.subplots(figsize=(7.05, 2.3), layout="constrained")
-    for method in ("Amplitude-BARK", "SKQD"):
-        rows = [row for row in all_rows if row["method"] == method]
-        infidelities = np.maximum(
-            1.0 - np.asarray([row["fidelity"] for row in rows], dtype=float),
-            1e-16,
-        )
-        color, marker, linestyle = STUDY_ALGORITHMS[method]
-        plot_rows = pd.DataFrame({
-            "Budget_Fraction": [
-                row["subspace_dim"] / (2**n_qubits) for row in rows
-            ]
-        })
-        if method == "SKQD":
-            axis.plot(
-                plot_rows["Budget_Fraction"], infidelities,
-                color=color, linestyle=linestyle, linewidth=3.0,
-                marker=marker, markersize=5, markevery=1,
-                markerfacecolor="none", markeredgecolor=color,
-                markeredgewidth=1.2, label=method, zorder=4,
-            )
-        else:
-            draw_paperfigures_line(
-                axis, plot_rows, method, color, marker, linestyle, infidelities
-            )
-    style_paperfigures_axis(axis)
-    axis.set_yscale("log")
-    axis.yaxis.set_major_locator(LogLocator(numticks=5))
-    axis.yaxis.set_minor_locator(NullLocator())
-    axis.set(
-        xlabel=r"Bitstrings $K/2^N$",
-        ylabel=r"Infidelity $1-F$",
-        xlim=(1 / (2**n_qubits) / 1.3, 0.8),
-        ylim=(1e-10, 1.05),
-    )
-    axis.legend(frameon=False)
-    fig.savefig(infidelity_plot_path, bbox_inches="tight", dpi=300)
-    plt.close(fig)
+    fig, _ = comparison_figure(runs, dimension)
+    save_figure(fig, infidelity_plot_path)
 
-    def first_dimension(rows: list[dict[str, object]]) -> int | None:
-        return next(
-            (int(row["subspace_dim"]) for row in rows if row["fidelity"] >= target_fidelity),
-            None,
-        )
-
-    skqd_target_dimension = first_dimension(
-        [row for row in all_rows if row["method"] == "SKQD"]
-    )
-    amplitude_target_dimension = first_dimension(
-        [row for row in all_rows if row["method"] == "Amplitude-BARK"]
-    )
-    energy_target_dimension = first_dimension(
-        [row for row in all_rows if row["method"] == "Energy-BARK"]
-    )
     summary = {
         "hamiltonian": (
             f"-0.5 X_0 + sum_{{i=1}}^9 "
@@ -275,19 +186,19 @@ def generate_compare(
         "skqd_termination": skqd.termination,
         "skqd_pool_growth_steps": int(len(skqd_sizes)),
         "skqd_final_pool_size": int(skqd.projection.size),
+        "stochastic_bark_runs": stochastic_runs,
+        "stochastic_bark_first_seed": seed + 1,
+        # For the stochastic variants: median and range over the seeds.
         "first_dimension_at_target": {
-            "SKQD": skqd_target_dimension,
-            "Amplitude-BARK": amplitude_target_dimension,
-            "Energy-BARK": energy_target_dimension,
+            method: first_dimension(method_runs, target_fidelity)
+            for method, method_runs in runs.items()
         },
+        # The primary runners expose the projected subspace size rather than
+        # every selected index. Fidelity above 1/2 proves q0=1 is present
+        # because the q0=0 sector contains at most half the ground state weight.
         "first_dimension_with_qubit_0_flipped": {
-            # The primary runners expose the projected subspace size rather
-            # than every selected index. Fidelity above 1/2 proves q0=1 is
-            # present because the q0=0 sector contains at most half the ground
-            # state weight.
-            "SKQD": skqd_flip_dim,
-            "Amplitude-BARK": amplitude_flip_dim,
-            "Energy-BARK": energy_flip_dim,
+            method: first_dimension(method_runs, 0.5 + 1e-10)
+            for method, method_runs in runs.items()
         },
         "data_csv": str(csv_path),
         "plot": str(plot_path),

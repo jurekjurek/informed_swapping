@@ -1,0 +1,227 @@
+{
+  "cases": {
+    "transverse_field": {
+      "key_bitstring": 1,
+      "initial_bitstring": 0,
+      "skqd": {
+        "t": 0.5,
+        "shots_per_step": 128,
+        "per_shot_probability_step_1": 0.06088281359997985,
+        "per_step_probability_step_1": 0.9996777945191992
+      },
+      "stochastic_bark_probability_step_1": {
+        "Stochastic Energy-BARK": 0.8182044853242165,
+        "Stochastic Amplitude-BARK": 0.05263157894736841,
+        "Stochastic Imaginary-Time BARK": 0.9405340792313467
+      },
+      "key_entry_dimension": {
+        "SKQD": {
+          "median": 3.0,
+          "q10": 2.0,
+          "q90": 4.0,
+          "min": 2,
+          "max": 6,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Energy-BARK": 2,
+        "Stochastic Energy-BARK": {
+          "median": 2.0,
+          "q10": 2.0,
+          "q90": 3.0,
+          "min": 2,
+          "max": 3,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Amplitude-BARK": 513,
+        "Stochastic Amplitude-BARK": {
+          "median": 187.0,
+          "q10": 5.0,
+          "q90": 846.0,
+          "min": 2,
+          "max": 1024,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Imaginary-Time BARK": 2,
+        "Stochastic Imaginary-Time BARK": {
+          "median": 2.0,
+          "q10": 2.0,
+          "q90": 2.0,
+          "min": 2,
+          "max": 4,
+          "runs_with_it": 1000,
+          "runs": 1000
+        }
+      },
+      "checks": {
+        "SKQD: parent seed gives the parent's first pool size": true,
+        "Stochastic Energy-BARK: same selection without diagonalization": true,
+        "Stochastic Energy-BARK: parent seeds compared": 50,
+        "Stochastic Energy-BARK: fraction of parent seeds with F >= 0.995 exactly when the key enters": 1.0,
+        "Stochastic Energy-BARK: NaN probabilities": 0,
+        "Stochastic Energy-BARK: max |estimate - unmodified fraction|": 0.007795514675779658,
+        "Stochastic Amplitude-BARK: same selection without diagonalization": true,
+        "Stochastic Amplitude-BARK: parent seeds compared": 50,
+        "Stochastic Amplitude-BARK: fraction of parent seeds with F >= 0.995 exactly when the key enters": 1.0,
+        "Stochastic Amplitude-BARK: NaN probabilities": 0,
+        "Stochastic Amplitude-BARK: max |estimate - unmodified fraction|": 0.019180110148227403,
+        "Stochastic Imaginary-Time BARK: same selection without diagonalization": true,
+        "Stochastic Imaginary-Time BARK: parent seeds compared": 50,
+        "Stochastic Imaginary-Time BARK: fraction of parent seeds with F >= 0.995 exactly when the key enters": 1.0,
+        "Stochastic Imaginary-Time BARK: NaN probabilities": 0,
+        "Stochastic Imaginary-Time BARK: max |estimate - unmodified fraction|": 0.005465920768652266
+      },
+      "seconds": 368.9
+    },
+    "energy_bark_m9": {
+      "key_bitstring": 515,
+      "initial_bitstring": 0,
+      "skqd": {
+        "t": 1.5,
+        "shots_per_step": 200,
+        "per_shot_probability_step_1": 0.050411758503411175,
+        "per_step_probability_step_1": 0.9999678585367019
+      },
+      "stochastic_bark_probability_step_1": {
+        "Stochastic Energy-BARK": 0.0,
+        "Stochastic Amplitude-BARK": 0.0,
+        "Stochastic Imaginary-Time BARK": 0.0
+      },
+      "key_entry_dimension": {
+        "SKQD": {
+          "median": 5.0,
+          "q10": 5.0,
+          "q90": 5.0,
+          "min": 5,
+          "max": 5,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Energy-BARK": 516,
+        "Stochastic Energy-BARK": {
+          "median": 22.0,
+          "q10": 11.0,
+          "q90": 44.0,
+          "min": 5,
+          "max": 124,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Amplitude-BARK": 516,
+        "Stochastic Amplitude-BARK": {
+          "median": 396.5,
+          "q10": 115.0,
+          "q90": 505.0,
+          "min": 5,
+          "max": 516,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Imaginary-Time BARK": 5,
+        "Stochastic Imaginary-Time BARK": {
+          "median": 5.0,
+          "q10": 5.0,
+          "q90": 5.0,
+          "min": 4,
+          "max": 5,
+          "runs_with_it": 1000,
+          "runs": 1000
+        }
+      },
+      "y_entry_dimension": {
+        "Energy-BARK": 514,
+        "Stochastic Energy-BARK": {
+          "median": 4.0,
+          "q10": 2.0,
+          "q90": 4.0,
+          "min": 2,
+          "max": 26,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Amplitude-BARK": 3,
+        "Stochastic Amplitude-BARK": {
+          "median": 12.0,
+          "q10": 2.0,
+          "q90": 198.0,
+          "min": 2,
+          "max": 487,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Imaginary-Time BARK": 3,
+        "Stochastic Imaginary-Time BARK": {
+          "median": 3.0,
+          "q10": 2.0,
+          "q90": 3.0,
+          "min": 2,
+          "max": 3,
+          "runs_with_it": 1000,
+          "runs": 1000
+        }
+      },
+      "d_entry_dimension": {
+        "Energy-BARK": 515,
+        "Stochastic Energy-BARK": {
+          "median": 13.0,
+          "q10": 8.0,
+          "q90": 39.0,
+          "min": 3,
+          "max": 123,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Amplitude-BARK": 515,
+        "Stochastic Amplitude-BARK": {
+          "median": 243.5,
+          "q10": 15.0,
+          "q90": 474.1,
+          "min": 3,
+          "max": 515,
+          "runs_with_it": 1000,
+          "runs": 1000
+        },
+        "Imaginary-Time BARK": 4,
+        "Stochastic Imaginary-Time BARK": {
+          "median": 4.0,
+          "q10": 3.0,
+          "q90": 4.0,
+          "min": 3,
+          "max": 4,
+          "runs_with_it": 1000,
+          "runs": 1000
+        }
+      },
+      "checks": {
+        "SKQD: parent seed gives the parent's first pool size": true,
+        "Stochastic Energy-BARK: same selection without diagonalization": true,
+        "Stochastic Energy-BARK: parent seeds compared": 50,
+        "Stochastic Energy-BARK: fraction of parent seeds with F >= 0.5 exactly when the key enters": 1.0,
+        "Stochastic Energy-BARK: NaN probabilities": 0,
+        "Stochastic Energy-BARK: max |estimate - unmodified fraction|": 0.03773726937530364,
+        "Stochastic Amplitude-BARK: same selection without diagonalization": true,
+        "Stochastic Amplitude-BARK: parent seeds compared": 50,
+        "Stochastic Amplitude-BARK: fraction of parent seeds with F >= 0.5 exactly when the key enters": 1.0,
+        "Stochastic Amplitude-BARK: NaN probabilities": 0,
+        "Stochastic Amplitude-BARK: max |estimate - unmodified fraction|": 0.03275174477255538,
+        "Stochastic Imaginary-Time BARK: same selection without diagonalization": true,
+        "Stochastic Imaginary-Time BARK: parent seeds compared": 50,
+        "Stochastic Imaginary-Time BARK: fraction of parent seeds with F >= 0.5 exactly when the key enters": 1.0,
+        "Stochastic Imaginary-Time BARK: NaN probabilities": 0,
+        "Stochastic Imaginary-Time BARK: max |estimate - unmodified fraction|": 0.0012447795194565278
+      },
+      "seconds": 357.8
+    }
+  },
+  "runs": {
+    "unmodified_per_variant": 1000,
+    "key_excluded_per_variant": 1000,
+    "skqd": 1000,
+    "band_quantiles": [
+      0.1,
+      0.9
+    ]
+  }
+}

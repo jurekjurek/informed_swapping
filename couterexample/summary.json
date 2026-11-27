@@ -1,0 +1,72 @@
+{
+  "hamiltonian": "-0.5 X_0 + sum_{i=1}^9 (81 |1><1|_i - X_i)",
+  "qubits": 10,
+  "initial_state": "|0>^10",
+  "exact_ground_energy": -0.6110941811836597,
+  "target_fidelity": 0.995,
+  "skqd_shots_per_iteration": 128,
+  "skqd_dt": 0.5,
+  "skqd_unitary_applications": 12,
+  "skqd_termination": "max_iterations",
+  "skqd_pool_growth_steps": 3,
+  "skqd_final_pool_size": 7,
+  "stochastic_bark_runs": 50,
+  "stochastic_bark_first_seed": 18,
+  "first_dimension_at_target": {
+    "SKQD": 4,
+    "Energy-BARK": 2,
+    "Stochastic Energy-BARK": {
+      "median": 2.0,
+      "min": 2,
+      "max": 3,
+      "seeds_reached": 50,
+      "seeds": 50
+    },
+    "Amplitude-BARK": 513,
+    "Stochastic Amplitude-BARK": {
+      "median": 174.0,
+      "min": 2,
+      "max": 1024,
+      "seeds_reached": 50,
+      "seeds": 50
+    },
+    "Imaginary-Time BARK": 2,
+    "Stochastic Imaginary-Time BARK": {
+      "median": 2.0,
+      "min": 2,
+      "max": 3,
+      "seeds_reached": 50,
+      "seeds": 50
+    }
+  },
+  "first_dimension_with_qubit_0_flipped": {
+    "SKQD": 4,
+    "Energy-BARK": 2,
+    "Stochastic Energy-BARK": {
+      "median": 2.0,
+      "min": 2,
+      "max": 3,
+      "seeds_reached": 50,
+      "seeds": 50
+    },
+    "Amplitude-BARK": 513,
+    "Stochastic Amplitude-BARK": {
+      "median": 174.0,
+      "min": 2,
+      "max": 971,
+      "seeds_reached": 50,
+      "seeds": 50
+    },
+    "Imaginary-Time BARK": 2,
+    "Stochastic Imaginary-Time BARK": {
+      "median": 2.0,
+      "min": 2,
+      "max": 3,
+      "seeds_reached": 50,
+      "seeds": 50
+    }
+  },
+  "data_csv": "/Users/emilrosanowski/Library/Mobile Documents/com~apple~CloudDocs/Phd/Projects/DebunkSQKD/informed_swapping/couterexample/fidelity.csv",
+  "plot": "/Users/emilrosanowski/Library/Mobile Documents/com~apple~CloudDocs/Phd/Projects/DebunkSQKD/informed_swapping/couterexample/comparison.png",
+  "infidelity_plot": "/Users/emilrosanowski/Library/Mobile Documents/com~apple~CloudDocs/Phd/Projects/DebunkSQKD/informed_swapping/couterexample/infidelity_vs_bitstrings.png"
+}

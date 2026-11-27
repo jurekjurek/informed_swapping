@@ -8,8 +8,12 @@ the fidelity reached with a given number of unique bitstrings. The fixed-target
 study is one contour of this one, and because the Hamiltonians come from the same
 ``cell_seed`` the two can be checked against each other directly.
 
-Four curves are compared: BARK, the simplified BARK that ranks by the bare
-coupling instead of Johann's method, SKQD, and the ceiling. The ceiling is the
+Up to five curves are compared: BARK, the simplified BARK that ranks by the
+bare coupling instead of Johann's method, the imaginary-time BARK that ranks by
+the weight a short imaginary-time evolution of a two-level system puts on the
+candidate (``BARK.imaginary_time_bark_run``, at its default tau = 0.3), SKQD,
+and the ceiling. ``--bark-variants`` picks which of the three BARK versions are
+run; SKQD and the ceiling always are. The ceiling is the
 fidelity of the *best possible* pool of K states, i.e. the summed probability of
 the K largest components of the true ground state -- no protocol can beat it, so
 it turns an A-against-B plot into an absolute scale.
@@ -37,7 +41,7 @@ each of the others. See ``plot_results``.
 The unit of work is a "cell": one ``(hamiltonian_index, num_sites, dimensions,
 delta, J, Bx, By, Bz, max_distance)`` combination, where J holds one coupling per
 bond distance up to ``max_distance``. A cell builds one Hamiltonian, solves for its
-ground state, and then runs all three protocols from every starting state.
+ground state, and then runs every protocol from every starting state.
 Distribution, resuming and merging all work exactly as in ClusterStudy.py and
 reuse its machinery -- only the cost model differs, since these runs grow a pool
 proportional to the Hilbert space rather than stopping at a target fidelity.
@@ -62,6 +66,9 @@ Usage
     # the shard directory)
     python EqualNumberOfBitstrings.py plan  --balanced --deltas 0 0.5 1 2 5 10 \
         --shard-dir bitstring_shards_heisenberg_balanced_runs
+
+    # only imaginary-time BARK against SKQD (pass the same flag to run and merge)
+    python EqualNumberOfBitstrings.py run   --bark-variants imaginary-time ...
 
 Figures
 -------
@@ -177,10 +184,19 @@ ALGORITHMS = (
     # name                colour     marker  linestyle
     ("BARK",              "#2a78d6", "o",    "-"),
     ("Simplified BARK",   "#3aa66f", "^",    "-."),
+    ("Imaginary-Time BARK", "#6a4ce2", "D",  (0, (5, 1.5, 1, 1.5, 1, 1.5))),
     ("SKQD",              "#eb6834", "s",    "--"),
     ("Ceiling",           "#52514e", None,   ":"),
 )
 REFERENCE = "SKQD"          # denominator of the ratio plots
+
+# The BARK versions ``--bark-variants`` chooses from: key -> (name in the
+# Algorithm column, method of BARK that runs it).
+BARK_VARIANTS = {
+    "full":           ("BARK",                "full_bark_run"),
+    "simplified":     ("Simplified BARK",     "simplified_bark_run"),
+    "imaginary-time": ("Imaginary-Time BARK", "imaginary_time_bark_run"),
+}
 
 GRID_KWARGS = dict(color="#c9c8c3", linewidth=0.6, alpha=0.7)
 # Fidelities of exactly 1 do occur once the pool spans the support of the ground
@@ -700,7 +716,8 @@ def rows_per_initial_state(cell: Cell, args) -> int:
     ``load_partial``.
     """
     budgets = budget_grid(2 ** cell.num_sites, args.grid_points, args.max_fraction)
-    return len(ALGORITHMS) * budgets.size
+    # The chosen BARK versions, plus SKQD and the ceiling.
+    return (len(args.bark_variants) + 2) * budgets.size
 
 
 def expected_rows(cell: Cell, args) -> int:
@@ -722,7 +739,7 @@ def expected_rows(cell: Cell, args) -> int:
 
 def run_cell(cell: Cell, args) -> list:
     """
-    Run all three protocols on one Hamiltonian, for every initial state.
+    Run every protocol on one Hamiltonian, for every initial state.
 
     The Hamiltonian, the eigendecomposition and the protocol objects are built
     once for the whole cell, as in ClusterStudy.run_cell.
@@ -799,8 +816,8 @@ def run_cell(cell: Cell, args) -> list:
         # ";", so that runs cut off by the iteration cap can be found and reported.
         terminations = {"Ceiling": ""}
 
-        for name, run in (("BARK", bark_protocol.full_bark_run),
-                          ("Simplified BARK", bark_protocol.simplified_bark_run)):
+        for name, method in (BARK_VARIANTS[key] for key in args.bark_variants):
+            run = getattr(bark_protocol, method)
             pool_sizes, fidelities = run(ground_state, initial_state_index,
                                          max_pool_size=max_pool_size)
             final_pool_size = float(pool_sizes[-1]) if pool_sizes.size else 1.0
@@ -1276,6 +1293,8 @@ def plot_termination(group: pd.DataFrame, title: str, path: Path) -> None:
         if name == "Ceiling":
             continue   # not a run, it has no termination
         rows = group[group["Algorithm"] == name]
+        if rows.empty:
+            continue   # not run in this study, see --bark-variants
         early = rows[rows["Terminated_Early"]]
         names.append(name)
         colours.append(colour)
@@ -1867,6 +1886,10 @@ def build_parser():
                              "random from the basis states the ground state is "
                              "made of (see GROUND_STATE_WEIGHT); with --balanced, "
                              "runs per Hamiltonian at most, chosen with it")
+    parser.add_argument("--bark-variants", nargs="+", choices=list(BARK_VARIANTS),
+                        default=list(BARK_VARIANTS),
+                        help="BARK versions to run next to SKQD; must match between "
+                             "run and merge (a .partial is checked against it)")
     parser.add_argument("--n-repeats", type=int, default=DEFAULT_N_REPEATS,
                         help="repeats of the SKQD trajectory per run")
     parser.add_argument("--grid-points", type=int, default=DEFAULT_GRID_POINTS,
@@ -1933,6 +1956,8 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    # A variant named twice would be run twice and break the row count.
+    args.bark_variants = list(dict.fromkeys(args.bark_variants))
 
     if args.mode == "run" and args.job_index is None:
         env = os.environ.get("SLURM_ARRAY_TASK_ID")

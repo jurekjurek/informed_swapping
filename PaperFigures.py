@@ -91,9 +91,10 @@ TEXT_WIDTH = 7.05
 INFIDELITY_HEIGHT = 1.55
 CONVERGED_HEIGHT = 0.95
 
-# Quantile bands only for the two protocols the paper compares. Simplified
-# BARK lies on top of BARK and the ceiling's band would cover both.
-BANDED = ("BARK", "SKQD")
+# Quantile bands only for the protocols the paper compares: BARK or
+# imaginary-time BARK (whichever the data holds) against SKQD. Simplified BARK
+# lies on top of BARK and the ceiling's band would cover both.
+BANDED = ("BARK", "Imaginary-Time BARK", "SKQD")
 BAND_ALPHA = 0.15
 # Every grid point carries a marker otherwise, and at N = 12 that is thirty of
 # them in a panel two inches wide.

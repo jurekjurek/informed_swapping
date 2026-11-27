@@ -21,7 +21,7 @@ from Subspace import GrowingProjection, lowest_eigenpair
 
 class BARK:
     def __init__(self, hamiltonian: np.ndarray, warm_start_threshold: int = 150,
-                 warm_start_patience: int = 5):
+                 warm_start_patience: int = 5, stochastic: bool = False):
         """
         Initialize the BARK protocol with a given Hamiltonian and initial state.
 
@@ -40,7 +40,7 @@ class BARK:
         self.dimension = self.projection.dimension
         self.warm_start_threshold = warm_start_threshold
         self.warm_start_patience = warm_start_patience
-
+        self.stochastic = stochastic
         self._csr = self.projection.matrix
         # Read off once instead of per candidate: Johann's method needs H[s, s]
         # for every candidate s, and pulling it out of CSR row by row was one
