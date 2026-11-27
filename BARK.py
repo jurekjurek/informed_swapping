@@ -41,6 +41,7 @@ class BARK:
         self.warm_start_threshold = warm_start_threshold
         self.warm_start_patience = warm_start_patience
         self.stochastic = stochastic
+
         self._csr = self.projection.matrix
         # Read off once instead of per candidate: Johann's method needs H[s, s]
         # for every candidate s, and pulling it out of CSR row by row was one
@@ -98,6 +99,32 @@ class BARK:
         norm = np.sqrt(np.abs(alpha) ** 2 + np.abs(beta) ** 2)
 
         return 0.5 * (energy + diagonal - gamma), alpha / norm, beta / norm
+
+    def imaginary_time_weights(self, states: np.ndarray, couplings: np.ndarray,
+                               anchor_energy: float, tau: float) -> np.ndarray:
+        """
+        Imaginary-time weight q(x) of every candidate at once.
+
+        Treats the anchor and the candidate x as a two-level system with
+        detuning Delta = H_xx - E_alpha and coupling beta = 2 H_xl, and returns
+        the weight on x after evolving the anchor for imaginary time ``tau``:
+
+            Omega = sqrt(Delta^2 + |beta|^2),   t = tanh(tau * Omega / 2),
+            q(x)  = |beta t|^2 / ((Omega + t Delta)^2 + |beta t|^2).
+
+        Larger is better. Only |H_xl| enters, so the row of H read off the last
+        state can be used directly regardless of the Hermitian conjugation.
+        """
+        states = np.asarray(states, dtype=np.int64)
+        if states.size == 0:
+            return np.empty(0, dtype=float)
+
+        beta = 2.0 * np.abs(couplings)
+        delta = self._diagonal[states] - anchor_energy
+        omega = np.sqrt(delta ** 2 + beta ** 2)
+        t = np.tanh(0.5 * tau * omega)
+        numerator = (beta * t) ** 2
+        return numerator / ((omega + t * delta) ** 2 + numerator)
 
     def johanns_method(self, last_approximation: np.ndarray, energy: float, index: int) -> float:
         """Single-candidate form of ``rank_states``, kept for direct callers."""
@@ -349,7 +376,12 @@ class BARK:
             # energy lowering. The heap replaces a linear scan over a dict that
             # grows to O(N) entries; stale pushes are discarded on the way out.
             last_state = None
-            while queue:
+            if self.stochastic and memory:
+                # Sample from memory with probability proportional to |potential - current energy|.
+                weights = np.abs(np.fromiter(memory.values(), dtype=float) - new_energy)
+                last_state = int(np.random.choice(list(memory), p=weights / weights.sum() if weights.sum() > 0 else None))
+                del memory[last_state]
+            while queue and last_state is None:
                 potential, state = heapq.heappop(queue)
                 if memory.get(state) == potential:
                     del memory[state]   # avoid re-selection
@@ -438,7 +470,12 @@ class BARK:
             # energy lowering. The heap replaces a linear scan over a dict that
             # grows to O(N) entries; stale pushes are discarded on the way out.
             last_state = None
-            while queue:
+            if self.stochastic and memory:
+                # Sample from memory with probability proportional to |amplitude| (= -potential).
+                weights = -np.fromiter(memory.values(), dtype=float)
+                last_state = int(np.random.choice(list(memory), p=weights / weights.sum() if weights.sum() > 0 else None))
+                del memory[last_state]
+            while queue and last_state is None:
                 potential, state = heapq.heappop(queue)
                 if memory.get(state) == potential:
                     del memory[state]   # avoid re-selection
@@ -459,6 +496,100 @@ class BARK:
             # The pool only grows, so its previous entries are a prefix of the current ones and this assignment overwrites the entire support -- no need to re-zero a length-N vector every iteration.
             last_approximation[projection.pool] = ground_state_vector
             
+            # Calculate fidelity with the correct state. Only the pooled entries of the approximation are non-zero, so this is an O(k) inner product rather than an O(N) one.
+            # Then save the fidelity for each pool size
+            pool_sizes.append(projection.size)
+            fidelities.append(np.abs(np.vdot(ground_state_vector, correct_state[projection.pool])) ** 2)
+
+        return np.array(pool_sizes), np.array(fidelities)
+
+    def imaginary_time_bark_run(self, correct_state: np.ndarray, initial_state_index: int,
+                                max_pool_size: int | None = None,
+                                tau: float = 0.3) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Run Imaginary-Time BARK.
+
+        The anchor energy is E_alpha = min_{a in P} H_aa over the current pool P.
+        Every neighbour x of the last pooled state l (x not in P, H_xl != 0) is
+        scored with ``imaginary_time_weights`` and its memory entry is updated
+        as C(x) = max(C(x), q(x)). The next state is argmax_x C(x); it is
+        removed from C and added to P. With ``stochastic=True`` the next state is
+        instead sampled with probability proportional to C(x).
+
+        Returns ``(pool_sizes, fidelities)`` like ``full_bark_run``.
+        """
+        initial_state_index = int(initial_state_index)
+        projection = self.projection
+        projection.reset()
+        projection.extend([initial_state_index])
+
+        # Re-enable the warm-start route for each run: whether it pays off is a
+        # property of this Hamiltonian and this trajectory, not of the object.
+        self._warm_start_enabled = True
+        self._warm_start_failures = 0
+
+        pool_states = {initial_state_index}
+        last_approximation = np.zeros(self.dimension, dtype=complex)
+        last_approximation[initial_state_index] = 1.0  # Start with the initial state
+
+        # E_alpha = min_{a in P} H_aa. The pool only grows, so a running minimum
+        # updated with each newly pooled state is exact.
+        anchor_energy = float(self._diagonal[initial_state_index])
+
+        memory = {}          # state -> C(x), the largest weight seen so far
+        queue = []           # heap of (-C(x), state), lazily invalidated
+        last_state = initial_state_index
+        previous_vector = None  # warm start for the next diagonalization
+
+        pool_sizes = []
+        fidelities = []
+
+        while max_pool_size is None or projection.size < max_pool_size:
+            # Neighbours x of the last state with x not in P and H_xl != 0.
+            edges, couplings = self.apply_hamiltonian_with_amplitudes(last_state)
+            keep = np.fromiter((state not in pool_states for state in edges.tolist()),
+                               dtype=bool, count=edges.size) & (couplings != 0)
+            candidates = edges[keep]
+            weights = self.imaginary_time_weights(candidates, couplings[keep],
+                                                  anchor_energy, tau)
+
+            # C(x) = max(C(x), q(x))
+            for state, weight in zip(candidates.tolist(), weights.tolist()):
+                if state not in memory or weight > memory[state]:
+                    memory[state] = weight
+                    heapq.heappush(queue, (-weight, state))
+
+            # x' = argmax_x C(x). The heap is a max-heap via the negated weight;
+            # stale pushes are discarded on the way out.
+            last_state = None
+            if self.stochastic and memory:
+                # Sample from memory with probability proportional to C(x).
+                sample_weights = np.fromiter(memory.values(), dtype=float)
+                total = sample_weights.sum()
+                last_state = int(np.random.choice(list(memory), p=sample_weights / total if total > 0 else None))
+                del memory[last_state]
+            while queue and last_state is None:
+                negative_weight, state = heapq.heappop(queue)
+                if memory.get(state) == -negative_weight:
+                    del memory[state]   # remove x' from C
+                    last_state = state
+                    break
+
+            # No new states were found: every remaining target is unreachable.
+            if last_state is None:
+                break
+
+            pool_states.add(last_state)
+            projection.extend([last_state])
+            anchor_energy = min(anchor_energy, float(self._diagonal[last_state]))
+
+            # Diagonalize the projected Hamiltonian to find the ground state.
+            # The pool grows by one state appended at the end, so the previous ground state is a valid warm start for the enlarged block.
+            energy, ground_state_vector = self.lowest_eigenpair(projection.block, previous_vector)
+            previous_vector = ground_state_vector
+            # The pool only grows, so its previous entries are a prefix of the current ones and this assignment overwrites the entire support -- no need to re-zero a length-N vector every iteration.
+            last_approximation[projection.pool] = ground_state_vector
+
             # Calculate fidelity with the correct state. Only the pooled entries of the approximation are non-zero, so this is an O(k) inner product rather than an O(N) one.
             # Then save the fidelity for each pool size
             pool_sizes.append(projection.size)
