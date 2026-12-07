@@ -96,6 +96,8 @@ CONVERGED_HEIGHT = 0.95
 # lies on top of BARK and the ceiling's band would cover both.
 BANDED = ("BARK", "Imaginary-Time BARK", "SKQD")
 BAND_ALPHA = 0.15
+# Legend name where it differs from the Algorithm column.
+LEGEND_NAMES = {"Imaginary-Time BARK": "BARK"}
 # Every grid point carries a marker otherwise, and at N = 12 that is thirty of
 # them in a panel two inches wide.
 MARK_EVERY = 2
@@ -241,7 +243,7 @@ def draw_line(ax: plt.Axes, rows: pd.DataFrame, name: str, colour: str, marker,
               linestyle: str, values: np.ndarray) -> None:
     ax.plot(rows["Budget_Fraction"], values, color=colour, linestyle=linestyle,
             linewidth=1.2, marker=marker, markersize=2.5, markevery=MARK_EVERY,
-            label=name, zorder=1 if name == "Ceiling" else 2)
+            label=LEGEND_NAMES.get(name, name), zorder=1 if name == "Ceiling" else 2)
 
 
 def draw_infidelity(ax: plt.Axes, stats: pd.DataFrame, statistic: str = "median") -> None:
