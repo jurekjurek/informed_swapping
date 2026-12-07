@@ -1,0 +1,16 @@
+weight_trace
+
+IT-BARK at tau = 0.3, replayed; per pool size K: q(x) of every new neighbour of the last pooled state (cloud), C of the state chosen (line), and the true ground-state weight of the state chosen (dots); weights below 1e-16 drawn at it.
+
+  (a) Typical run: 2D, delta = 1, bonds up to distance 3, J_1 = 0.055227, B = (0.009409, 0, 0.082975), initial state 128 (true weight 0.00307)
+      C of the state chosen at K = 10: 0.14 (true weight 0.0031), 100: 0.0075 (true weight 3.1e-08), 1000: 0.0046 (true weight 3.2e-13)
+      46221 weights scored, 23 new neighbours per iteration (median); 16% of the states are chosen in the iteration that scored them, the median one 147 iterations later
+      log10(true weight / C) of the states chosen: median -10.0, 10% / 90% quantile -12.6 / -5.3; Spearman correlation of C and true weight 0.39
+  (b) Sensitive run: 1D, delta = 2, bonds up to distance 1, J_1 = -0.306915, B = (0.591268, 0, 1.77848), initial state 64 (true weight 0.0124)
+      C of the state chosen at K = 10: 0.0087 (true weight 0.00023), 100: 0.0018 (true weight 4.8e-06), 1000: 0.00066 (true weight 1.3e-09)
+      20691 weights scored, 10 new neighbours per iteration (median); 11% of the states are chosen in the iteration that scored them, the median one 246 iterations later
+      log10(true weight / C) of the states chosen: median -5.7, 10% / 90% quantile -7.3 / -2.6; Spearman correlation of C and true weight 0.97
+  (c) Most sensitive run: 1D, delta = 5, bonds up to distance 1, J_1 = -0.212152, B = (0.167013, 0, 0.006529), initial state 1 (true weight 0.00758)
+      C of the state chosen at K = 10: 0.0087 (true weight 0.0024), 100: 0.0021 (true weight 5.5e-08), 1000: 0.0014 (true weight 8.1e-13)
+      21004 weights scored, 11 new neighbours per iteration (median); 44% of the states are chosen in the iteration that scored them, the median one 2 iterations later
+      log10(true weight / C) of the states chosen: median -9.8, 10% / 90% quantile -13.2 / -4.6; Spearman correlation of C and true weight 0.32

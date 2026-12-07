@@ -1,0 +1,23 @@
+figA5_tau_dependence: per run, the average log10(1 - F) at every tau minus the one at tau = 0.3, drawn as a factor 10^difference; SKQD's difference, median and quartiles over the runs, for scale. The numbers of panel (a) below hold for it too.
+
+figA5_tau_dependence_runs
+
+  (a) All runs: per run, the average log10(1 - F) at each other tau and for SKQD minus the one of IT-BARK at tau = 0.3, in decades (positive is worse); bars at the medians.
+      Runs within 0.1 decades of tau = 0.3: tau = 0.001 84%, tau = 0.01 82%, tau = 0.1 90%, tau = 1 94%, tau = 10 91%, tau = 100 90%; all of them 76%.
+      Largest change: tau = 0.001 -2.04 / +1.83, tau = 0.01 -2.05 / +1.84, tau = 0.1 -2.05 / +0.79, tau = 1 -0.61 / +0.41, tau = 10 -0.61 / +0.41, tau = 100 -0.61 / +1.73.
+      SKQD: median +0.78, 10% quantile +0.17, worse than the default in 95% of the runs; quartiles as factors 2.1 / 6 / 29. The largest change over tau exceeds the gap to SKQD in 9 of 80 runs.
+  (b) Typical run: N = 12, 2D, delta = 1, bonds up to distance 3, J_1 = 0.055227, B = (0.009409, 0, 0.082975), initial state 128 (overlap 0.00307); spread over tau 0.01 decades
+  (c) Sensitive run: N = 12, 1D, delta = 2, bonds up to distance 1, J_1 = -0.306915, B = (0.591268, 0, 1.77848), initial state 64 (overlap 0.0124); spread over tau 0.28 decades
+  (d) Most sensitive run: N = 12, 1D, delta = 5, bonds up to distance 1, J_1 = -0.212152, B = (0.167013, 0, 0.006529), initial state 1 (overlap 0.00758); spread over tau 2.46 decades
+
+Lines: imaginary-time BARK at tau = 0.01, 0.1, 0.3, 1, 10 (light to dark); SKQD and the ceiling of the same run, from study v5.
+Panels: the clean runs (no rise of 1 - F by more than a factor 2 between budgets) at quantiles 0.5, 0.9, 1 of the spread over tau.
+
+Sample: 80 random runs at N = 12 from study v5 (66 clean), tau = 0.001, 0.01, 0.1, 0.3, 1, 10, 100.
+Average of log10(1 - F) along K / 2^N, 1 - F floored at 1e-10; its spread over tau, in decades:
+  25% quantile 0.00, 50% quantile 0.01, 75% quantile 0.12, 90% quantile 0.44, max 2.46
+Of the runs, 71% change by less than 0.1 decades over all tau.
+Against the default: tau = 0.01 is better than tau = 0.3 by more than 0.1 decades in 10% of the runs, worse in 8%; tau = 10 is better than tau = 0.3 by more than 0.1 decades in 2% of the runs, worse in 6%.
+IT-BARK beats SKQD in this average at every tau in 92% of the runs, at tau = 0.3 in 95%.
+
+tau = 0.3 against the study's IT-BARK curves: 78.8% of the points agree to 1e-06 in F; 59 of 80 runs differ somewhere, by at most 0.49.
