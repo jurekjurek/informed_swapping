@@ -5,11 +5,11 @@ Figure of the paper: how imaginary-time BARK depends on its imaginary time tau.
 imaginary-time evolution of length tau puts on it, in the two-level system of x
 and the last pooled state. For small tau that weight is (tau |H_xl|)^2 to leading
 order, so the candidates are ranked by their coupling alone; for large tau it
-saturates at the ground-state weight of the two-level system. Study v5 runs at
+saturates at the ground-state weight of the two-level system. Study v6 runs at
 the default tau = 0.3, in between.
 
 This script re-runs IT-BARK at every tau of TAUS on a random sample of the
-N = MAIN_N runs of study v5 -- the Hamiltonians and initial states of the paper
+N = MAIN_N runs of study v6 -- the Hamiltonians and initial states of the paper
 figures, with the same cells dropped -- and draws two figures in the style of
 PaperFigures.py.
 
@@ -89,17 +89,17 @@ import EqualNumberOfBitstrings as study
 import PaperFigures as paper
 from BARK import BARK
 from ClusterStudy import solve_ground_state
-from Subspace import lowest_eigenpair
+from Subspace import lowest_eigenspace_fidelity
 
-DEFAULT_SHARDS = Path("bitstring_shards_heisenberg_v5")
-DEFAULT_OUTPUT = Path("PaperFigures_v5")
+DEFAULT_SHARDS = Path("bitstring_shards_heisenberg_v6")
+DEFAULT_OUTPUT = Path("PaperFigures_v6")
 NAME = "figA5_tau_dependence"
 DETAIL_NAME = "figA5_tau_dependence_runs"
 # The paper's figure is one column of revtex wide, 246 pt.
 COLUMN_WIDTH = 3.4
 OVERVIEW_HEIGHT = 2.2
 
-# The selection of study v5, as submit_bitstrings.sh runs it; only N = MAIN_N is
+# The selection of study v6, as submit_bitstrings.sh runs it; only N = MAIN_N is
 # used. Must match the study, or the cells are selected anew.
 STUDY = dict(num_hamiltonians=20, num_initial_states=6, dimensions=[1, 2],
              deltas=[0.0, 0.5, 1.0, 2.0, 5.0, 10.0], distances=[1, 2, 3], balanced=True)
@@ -185,6 +185,7 @@ def tau_scan(task: tuple) -> list:
 
     bark = BARK(hamiltonian)
     bark.lowest_eigenpair = skip_diagonalization
+    bark.subspace_fidelity = lambda block, target: 0.0
     key = dict(zip(study.CELL_KEY, study.cell_key(cell)), Initial_State_Index=initial_state)
     fidelity_of = {}    # pool as a set -> fidelity; the order within it does not matter
     rows = []
@@ -197,8 +198,8 @@ def tau_scan(task: tuple) -> list:
             pool = order[:budget]
             digest = hashlib.sha1(np.sort(pool).tobytes()).digest()
             if digest not in fidelity_of:
-                _, vector = lowest_eigenpair(hamiltonian[pool][:, pool].toarray())
-                fidelity_of[digest] = float(np.abs(np.vdot(vector, ground_state[pool])) ** 2)
+                fidelity_of[digest] = lowest_eigenspace_fidelity(
+                    hamiltonian[pool][:, pool].toarray(), ground_state[pool])
             rows.append({**key, "Tau": tau, "Budget": int(budget),
                          "Budget_Fraction": budget / dimension,
                          "Fidelity": fidelity_of[digest]})
@@ -212,7 +213,9 @@ def compute(shards: pd.DataFrame, shard_dir: Path) -> pd.DataFrame:
     for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
                      "VECLIB_MAXIMUM_THREADS"):
         os.environ[variable] = "1"
-    processes = min(os.cpu_count() or 1, len(tasks))
+    # The cores this process may use: under SLURM the allocation, not the node.
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    processes = min(cores or 1, len(tasks))
     print(f"IT-BARK at {len(TAUS)} tau on {len(tasks)} runs, {processes} processes", flush=True)
     rows = []
     with get_context("spawn").Pool(processes) as pool:
@@ -226,12 +229,12 @@ def compare_with_study(curves: pd.DataFrame, shards: pd.DataFrame) -> str:
     """
     How closely the curves at tau = DEFAULT_TAU match the study's IT-BARK curves.
 
-    They need not match exactly. The pools are the same -- the selection never
-    reads the diagonalization, and the order of a full, unmodified run is the
-    one used here -- but the study measured each pool with BARK's warm-started
-    LOBPCG on the cluster, which in some runs returned a vector other than the
-    pool's ground state, by up to 0.15 in F. Here every pool is diagonalized
-    exactly instead. Only the measurement differs, not the protocol.
+    From study v6 on they agree to round-off: the pools are the same -- the
+    selection never reads the diagonalization, and the order of a full,
+    unmodified run is the one used here -- and both read every pool with an
+    exact diagonalization. Study v5 measured each pool with BARK's warm-started
+    LOBPCG instead, which in some runs returned a vector other than the pool's
+    ground state, by up to 0.15 in F.
     """
     study_rows = shards.loc[shards["Algorithm"] == "Imaginary-Time BARK",
                             RUN_KEY + ["Budget", "Fidelity"]]
@@ -486,12 +489,12 @@ def write_labels(table: pd.DataFrame, panels: list, curves: pd.DataFrame, compar
     lines += [
         "",
         f"Lines: imaginary-time BARK at tau = {', '.join(f'{t:g}' for t in PLOT_TAUS)} "
-        f"(light to dark); SKQD and the ceiling of the same run, from study v5.",
+        f"(light to dark); SKQD and the ceiling of the same run, from study v6.",
         f"Panels: the clean runs (no rise of 1 - F by more than a factor "
         f"{10 ** CLEAN_RISE:g} between budgets) at quantiles "
         f"{', '.join(f'{q:g}' for q in PANEL_QUANTILES)} of the spread over tau.",
         "",
-        f"Sample: {len(table)} random runs at N = {paper.MAIN_N} from study v5 "
+        f"Sample: {len(table)} random runs at N = {paper.MAIN_N} from study v6 "
         f"({int(table['Clean'].sum())} clean), tau = {', '.join(f'{t:g}' for t in taus)}.",
         f"Average of log10(1 - F) along K / 2^N, 1 - F floored at {METRIC_FLOOR:g}; "
         "its spread over tau, in decades:",
@@ -517,7 +520,7 @@ def write_labels(table: pd.DataFrame, panels: list, curves: pd.DataFrame, compar
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--shards", type=Path, default=DEFAULT_SHARDS,
-                        help="shard folder of study v5")
+                        help="shard folder of study v6")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
                         help="folder the figure and its data are written to")
     parser.add_argument("--format", default="pdf", choices=("pdf", "png", "svg"),

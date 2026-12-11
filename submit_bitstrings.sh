@@ -6,7 +6,13 @@
 # array plus a dependent merge job, which also draws the figures. Run it under
 # SLURM (which is what the submission does) and it executes one array task.
 # In front of the array runs a plan job, which selects the Hamiltonians of
-# --balanced; that takes too long for the login node.
+# --balanced; that takes too long for the login node. After the merge runs a
+# post job, which makes everything else the paper needs, all into PAPER_FIGURES/:
+#
+#   plan -> array (the shards) -> merge (CSV, Figs. 1-3 and A1-A4)
+#        -> post  (Fig. A5 tau dependence, weight trace, the published package
+#                  PUBLISH_DIR: its data rebuilt from the shards, its figures
+#                  redrawn, the 49-qubit figure)
 #
 #   ./submit_bitstrings.sh                        # submit with the settings below
 #   NUM_JOBS=40 ./submit_bitstrings.sh            # override any setting from the env
@@ -26,11 +32,16 @@
 # Hilbert space, so MAX_FRACTION is the knob that decides the cost: halving it
 # takes roughly an order of magnitude off the largest cells.
 #
-# The defaults below are study v5: imaginary-time BARK against SKQD (and the
-# ceiling), on exactly the Hamiltonians and initial states of v4 -- their
+# The defaults below are study v6: imaginary-time BARK against SKQD (and the
+# ceiling), on exactly the Hamiltonians and initial states of v4 and v5 -- their
 # selection is copied over from SELECTION_FROM -- ending in the paper figures
-# in PAPER_FIGURES/. v4 was the same study with BARK_VARIANTS="full simplified",
-# SHARD_DIR=bitstring_shards_heisenberg_balanced_runs,
+# in PAPER_FIGURES/. v6 differs from v5 only in being machine-independent:
+# near-equal scores (within Subspace.TIE_TOLERANCE) are tied and broken by a
+# fixed order, a degenerate lowest subspace eigenvalue is read out as the
+# fidelity of its whole eigenspace, and every SKQD run has its own seed. v5 was
+# SHARD_DIR=bitstring_shards_heisenberg_v5, OUTPUT=..._results_v5.csv,
+# OUTPUT_ROOT=..._plots_heisenberg_v5. v4 was the same study with
+# BARK_VARIANTS="full simplified", SHARD_DIR=bitstring_shards_heisenberg_balanced_runs,
 # OUTPUT=equal_bitstrings_heisenberg_results_balanced_runs.csv and
 # OUTPUT_ROOT=equal_bitstrings_plots_heisenberg_balanced_runs.
 # ---------------------------------------------------------------------------
@@ -67,18 +78,25 @@ CPUS=${CPUS:-4}                          # per shard; a task asks for SHARDS_PER
 THROTTLE=${THROTTLE:-}                   # e.g. 2 -> at most 2 array tasks at once
 PLAN_CPUS=${PLAN_CPUS:-16}               # the plan job selects one group per core
 PLAN_TIME=${PLAN_TIME:-02:00:00}
+POST_CPUS=${POST_CPUS:-16}               # TauDependence re-runs 80 IT-BARK runs (~25 s each), one per core
+POST_TIME=${POST_TIME:-06:00:00}
+POST_MEM=${POST_MEM:-32G}
 
 BALANCE=${BALANCE:-cost}                 # cost (load-balanced) or stratified
 DENSE_LIMIT=${DENSE_LIMIT:-4096}         # dimension up to which SKQD gets the
                                          # full eigendecomposition; 0 disables
-SHARD_DIR=${SHARD_DIR:-bitstring_shards_heisenberg_v5}
-OUTPUT=${OUTPUT:-equal_bitstrings_heisenberg_results_v5.csv}
-OUTPUT_ROOT=${OUTPUT_ROOT:-equal_bitstrings_plots_heisenberg_v5}
-PAPER_FIGURES=${PAPER_FIGURES:-PaperFigures_v5}  # where PaperFigures.py writes; empty -> skip
+SHARD_DIR=${SHARD_DIR:-bitstring_shards_heisenberg_v6}
+OUTPUT=${OUTPUT:-equal_bitstrings_heisenberg_results_v6.csv}
+OUTPUT_ROOT=${OUTPUT_ROOT:-equal_bitstrings_plots_heisenberg_v6}
+PAPER_FIGURES=${PAPER_FIGURES:-PaperFigures_v6}  # where PaperFigures.py writes; empty -> skip
 # Shard folder of an earlier study whose selection of Hamiltonians and initial
 # states (balanced_runs.csv) is copied into SHARD_DIR before planning, so that
 # both studies run the very same cells. Empty, or no table there -> select anew.
-SELECTION_FROM=${SELECTION_FROM:-bitstring_shards_heisenberg_balanced_runs}
+SELECTION_FROM=${SELECTION_FROM:-bitstring_shards_heisenberg_v5}
+# The published code and data (README there); the post job rebuilds its
+# data/heisenberg_results.csv.gz from the shards and redraws its figures/.
+# Empty -> skip.
+PUBLISH_DIR=${PUBLISH_DIR:-CodeToPublish}
 PYTHON=${PYTHON:-python}
 EXTRA_ARGS=${EXTRA_ARGS:-}               # e.g. "--overwrite" or "--no-resume"
 # ---------------------------------------------------------------------------
@@ -136,6 +154,22 @@ if [[ -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
     fi
   done
   exit "$failed"
+fi
+
+# ------------------------------- post mode ---------------------------------
+# After the merge: the figures that re-run IT-BARK themselves, and the published
+# package. Every figure of the paper then is in PAPER_FIGURES/.
+if [[ "${1:-}" == "--post" ]]; then
+  cd "${SLURM_SUBMIT_DIR:-$PWD}"
+  set -x
+  "$PYTHON" TauDependence.py --shards "$SHARD_DIR" --output "$PAPER_FIGURES"
+  "$PYTHON" WeightTrace.py --shards "$SHARD_DIR" --output "$PAPER_FIGURES"
+  if [[ -n "$PUBLISH_DIR" ]]; then
+    "$PYTHON" ExportPublishedData.py "$SHARD_DIR" "$PUBLISH_DIR/data/heisenberg_results.csv.gz"
+    (cd "$PUBLISH_DIR" && "$PYTHON" make_figures.py && "$PYTHON" guided_sparse_49q.py)
+    cp "$PUBLISH_DIR/figures/bark_vs_skqd_energy_error.pdf" "$PAPER_FIGURES/"
+  fi
+  exit 0
 fi
 
 # ---------------------------- submission mode ------------------------------
@@ -201,12 +235,27 @@ MERGE_JOB=$(sbatch --parsable \
   --output="logs/merge_%j.out" --error="logs/merge_%j.err" \
   --wrap="cd '$PWD' && $PYTHON EqualNumberOfBitstrings.py merge ${STUDY_ARGS[*]} --output '$OUTPUT' && ${PAPER_STEP}$PYTHON EqualNumberOfBitstrings.py plot ${STUDY_ARGS[*]} --output '$OUTPUT' --output-root '$OUTPUT_ROOT'")
 echo "submitted merge job $MERGE_JOB (runs after the array succeeds)"
+
+JOBS="$PLAN_JOB,$ARRAY_JOB,$MERGE_JOB"
+if [[ -n "$PAPER_FIGURES" ]]; then
+  POST_JOB=$(sbatch --parsable \
+    --dependency="afterok:${MERGE_JOB}" \
+    --job-name=debunk-sqkd-bits-post \
+    --time="$POST_TIME" --mem="$POST_MEM" --cpus-per-task="$POST_CPUS" \
+    ${PARTITION:+--partition="$PARTITION"} \
+    --output="logs/post_%j.out" --error="logs/post_%j.err" \
+    "$SCRIPT" --post)
+  echo "submitted post job $POST_JOB (Fig. A5, weight trace, ${PUBLISH_DIR:-no} published package;"
+  echo "  runs after the merge succeeds)"
+  JOBS="$JOBS,$POST_JOB"
+fi
 echo
-echo "watch:   squeue -j $PLAN_JOB,$ARRAY_JOB,$MERGE_JOB"
+echo "watch:   squeue -j $JOBS"
 echo "logs:    logs/"
 echo "result:  $OUTPUT"
 echo "figures: $OUTPUT_ROOT/"
-[[ -n "$PAPER_FIGURES" ]] && echo "paper:   $PAPER_FIGURES/"
+[[ -n "$PAPER_FIGURES" ]] && echo "paper:   $PAPER_FIGURES/   (every figure of the paper, once the post job is done)"
+[[ -n "$PAPER_FIGURES" && -n "$PUBLISH_DIR" ]] && echo "publish: $PUBLISH_DIR/data, $PUBLISH_DIR/figures"
 echo
 echo "If some tasks time out, raise TIME (or lower MAX_FRACTION) and re-run"
 echo "./submit_bitstrings.sh -- finished shards in $SHARD_DIR are skipped, and a"

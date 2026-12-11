@@ -750,8 +750,8 @@ def run_cell(cell: Cell, args) -> list:
     resume check.
     """
     seed = cell_seed(cell)
-    # SKQD draws its shots through the global RNG, so seed that as well.
-    np.random.seed(seed)
+    # Every SKQD run draws its shots from a generator of its own, seeded with
+    # (seed, initial state, ...) below, so a run cannot shift the shots of another.
 
     hamiltonian = build_hamiltonian(cell)
 
@@ -796,8 +796,8 @@ def run_cell(cell: Cell, args) -> list:
     # overlap distribution of the ground state, so the plots can be read as
     # statements about a typical starting point; the earlier extremes-only choice
     # sampled two tails that no run would ever draw by itself.
-    # ``rng`` is separate from the global RNG so that changing this selection
-    # leaves SKQD's shots, which come from the global one, exactly as they were.
+    # ``rng`` is separate from the generators of SKQD's shots, seeded per run
+    # below, so that changing this selection leaves those shots as they were.
     # With --balanced the selection has chosen them already, see select_balanced.
     rng = np.random.default_rng(seed)
     ground_state_indices = np.flatnonzero(probabilities > GROUND_STATE_WEIGHT / dimension)
@@ -818,8 +818,10 @@ def run_cell(cell: Cell, args) -> list:
 
         for name, method in (BARK_VARIANTS[key] for key in args.bark_variants):
             run = getattr(bark_protocol, method)
+            # Imaginary-time BARK diagonalizes only where the budgets are read.
+            options = {"budgets": budgets} if method == "imaginary_time_bark_run" else {}
             pool_sizes, fidelities = run(ground_state, initial_state_index,
-                                         max_pool_size=max_pool_size)
+                                         max_pool_size=max_pool_size, **options)
             final_pool_size = float(pool_sizes[-1]) if pool_sizes.size else 1.0
             pool_sizes, fidelities = with_initial_point(pool_sizes, fidelities, overlap)
             results[name] = (fidelity_at_budget(pool_sizes, fidelities, budgets),
@@ -831,20 +833,23 @@ def run_cell(cell: Cell, args) -> list:
         # for the largest budget alone chose on a point where every setting has
         # already exhausted the symmetry sector. Re-optimizing at every budget
         # would draw an envelope over hyperparameters that no single SKQD run
-        # realizes. The evaluation repeats below draw fresh shots -- the
-        # optimizer's own repeats have already advanced the global RNG -- so the
-        # reported curve is not the noise the optimum was selected on.
+        # realizes. The evaluation repeats below draw fresh shots -- seeds
+        # (seed, initial state, 1, repeat) against (seed, initial state, 0, ...)
+        # in the optimizer -- so the reported curve is not the noise the optimum
+        # was selected on.
+        skqd_seed = (seed, int(initial_state_index))
         t, n_shots = skqd_protocol.optimize_general(
             initial_state_index, ground_state, max_pool_size=max_pool_size,
             n_repeats=args.n_repeats, budgets=budgets,
-            max_iterations=args.skqd_max_iterations)
+            max_iterations=args.skqd_max_iterations, seed=(*skqd_seed, 0))
         # Applications of U(t) in each repeat, joined like the terminations.
         runs, skqd_terminations, applications = [], [], []
-        for _ in range(args.n_repeats):
+        for repeat in range(args.n_repeats):
             runs.append(skqd_protocol.full_skqd_run(initial_state_index, t, n_shots,
                                                     ground_state, max_pool_size=max_pool_size,
                                                     budgets=budgets,
-                                                    max_iterations=args.skqd_max_iterations))
+                                                    max_iterations=args.skqd_max_iterations,
+                                                    seed=(*skqd_seed, 1, repeat)))
             skqd_terminations.append(skqd_protocol.termination)
             applications.append(str(skqd_protocol.iterations))
         terminations["SKQD"] = ";".join(skqd_terminations)

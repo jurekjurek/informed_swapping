@@ -236,6 +236,7 @@ def bark_run(case: Case, method: str, seed: int | None, stochastic: bool = True,
     bark = BARK(case.hamiltonian, stochastic=stochastic)
     if not diagonalize:
         bark.lowest_eigenpair = skip_diagonalization
+        bark.subspace_fidelity = lambda block, target: 0.0
     if seed is not None:
         np.random.seed(seed)
     forced, last = False, []

@@ -27,6 +27,16 @@ import numpy as np
 from scipy.linalg import eigh
 from scipy.sparse import csr_matrix, issparse
 
+# Two scores that differ by less than this, relative to the better one, count
+# as equal wherever a protocol picks the best of several candidates: BARK's next
+# state, SKQD's (t, n_shots). Mathematically equal scores -- frequent in
+# symmetric Hamiltonians -- come out of floating point a few ulps apart, in an
+# order set by summation order, libm and BLAS, i.e. by the machine. Without a
+# tolerance that order picks the winner, and with it the whole trajectory. Across
+# the Heisenberg study (N = 6 to 12) the round-off spread of equal BARK weights
+# stays below 1e-13 and genuinely different ones differ by more than 1e-6.
+TIE_TOLERANCE = 1e-10
+
 
 def lowest_eigenpair(block):
     """
@@ -48,6 +58,34 @@ def lowest_eigenpair(block):
     eigenvalues, eigenvectors = eigh(block, check_finite=False,
                                      subset_by_index=[0, 0], driver="evr")
     return float(np.real(eigenvalues[0])), eigenvectors[:, 0]
+
+
+def lowest_eigenspace_fidelity(block, target) -> float:
+    """
+    Fidelity of the lowest eigenspace of ``block`` with ``target`` (the true
+    ground state restricted to the block's basis states): ||P target||^2, with
+    P the projector onto the eigenvectors whose eigenvalues lie within
+    TIE_TOLERANCE * max(1, |E_0|) of the lowest one, E_0.
+
+    For a non-degenerate lowest eigenvalue this is |<v_0|target>|^2. In a
+    degenerate eigenspace a single eigenvector is an arbitrary choice that
+    differs from machine to machine; ||P target||^2 is the fidelity of the best
+    lowest-energy state the subspace holds, independent of that choice.
+    """
+    size = block.shape[0]
+    count = min(2, size)
+    while True:
+        if size < 3:
+            values, vectors = eigh(block)
+        else:
+            values, vectors = eigh(block, check_finite=False,
+                                   subset_by_index=[0, count - 1], driver="evr")
+        lowest = values[0]
+        degenerate = values - lowest <= TIE_TOLERANCE * max(1.0, abs(lowest))
+        if not degenerate[-1] or values.size == size:
+            break
+        count = min(2 * count, size)
+    return float(np.sum(np.abs(vectors[:, degenerate].conj().T @ target) ** 2))
 
 
 class GrowingProjection:

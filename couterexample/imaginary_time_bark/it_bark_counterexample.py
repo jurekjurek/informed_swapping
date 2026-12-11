@@ -67,7 +67,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from BARK import BARK  # noqa: E402
 from SKQD import SKQD  # noqa: E402
-from Subspace import lowest_eigenpair  # noqa: E402
+from Subspace import lowest_eigenspace_fidelity  # noqa: E402
 import PaperFigures as paper  # noqa: E402
 
 RESULTS = HERE / "results"
@@ -129,10 +129,9 @@ def build_counterexample(m: int) -> tuple[sp.csr_matrix, dict]:
 
 def fidelity_of_pool(hamiltonian: sp.csr_matrix, pool: np.ndarray,
                      ground_state: np.ndarray) -> float:
-    """|<g|v>|^2 for the ground state v of H projected onto ``pool``."""
+    """Fidelity of the lowest eigenspace of H projected onto ``pool`` with g."""
     block = hamiltonian[pool][:, pool].toarray()
-    _, vector = lowest_eigenpair(block)
-    return float(np.abs(np.vdot(vector, ground_state[pool])) ** 2)
+    return lowest_eigenspace_fidelity(block, ground_state[pool])
 
 
 def cost_of_order(hamiltonian, order: np.ndarray, ground_state: np.ndarray) -> int | None:
@@ -174,6 +173,7 @@ def it_bark_order(hamiltonian, initial: int, tau: float, support=(),
     """
     bark = BARK(hamiltonian, stochastic=stochastic)
     bark.lowest_eigenpair = skip_diagonalization
+    bark.subspace_fidelity = lambda block, target: 0.0
     waiting = set(int(state) for state in support)
     if waiting:
         extend = bark.projection.extend

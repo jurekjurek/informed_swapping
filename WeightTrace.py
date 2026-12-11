@@ -55,10 +55,10 @@ from matplotlib.ticker import LogLocator, NullLocator
 import EqualNumberOfBitstrings as study
 import PaperFigures as paper
 import TauDependence as tau_study
-from BARK import BARK
+from BARK import BARK, pop_best
 from ClusterStudy import solve_ground_state
 
-DEFAULT_OUTPUT = Path("PaperFigures_v5")
+DEFAULT_OUTPUT = Path("PaperFigures_v6")
 NAME = "weight_trace"
 TAU = 0.3
 
@@ -96,19 +96,14 @@ def replay(bark: BARK, initial_state: int, tau: float, max_pool_size: int) -> tu
         size = len(pool) + 1        # the pool size this iteration leads to
         scored.append(np.column_stack([np.full(weights.size, size), weights]))
         for state, weight in zip(candidates.tolist(), weights.tolist()):
-            if state not in memory or weight > memory[state]:
-                memory[state] = weight
+            if state not in memory or -weight < memory[state]:
+                memory[state] = -weight
                 set_at[state] = size
                 heapq.heappush(queue, (-weight, state))
-        chosen = None
-        while queue:
-            negative_weight, state = heapq.heappop(queue)
-            if memory.get(state) == -negative_weight:
-                del memory[state]
-                chosen = state
-                break
-        if chosen is None:
+        best = pop_best(queue, memory)
+        if best is None:
             break
+        negative_weight, chosen = best
         steps.append({"Pool_Size": size, "State": chosen, "C": -negative_weight,
                       "Set_At": set_at[chosen], "Anchor": anchor,
                       "Diagonal": float(bark._diagonal[chosen]),
@@ -131,6 +126,7 @@ def trace(cell, initial_state: int) -> tuple:
                                           tau_study.MAX_FRACTION)[-1])
     bark = BARK(hamiltonian)
     bark.lowest_eigenpair = tau_study.skip_diagonalization
+    bark.subspace_fidelity = lambda block, target: 0.0
     order, steps, scored = replay(bark, initial_state, TAU, max_pool_size)
     bark.imaginary_time_bark_run(np.zeros(dimension), initial_state,
                                  max_pool_size=max_pool_size, tau=TAU)
@@ -144,13 +140,16 @@ def trace(cell, initial_state: int) -> tuple:
     return steps, scored, initial_weight
 
 
-def example_runs() -> list:
-    """The cells and initial states of the three runs of the tau figure."""
-    curves = pd.read_csv(tau_study.DEFAULT_OUTPUT / "tau_dependence.csv")
-    shards = tau_study.load_shards(tau_study.DEFAULT_SHARDS)
+def example_runs(shard_dir: Path, tau_folder: Path) -> list:
+    """
+    The cells and initial states of the three runs of the tau figure, which
+    TauDependence.py has written to tau_folder from the shards in shard_dir.
+    """
+    curves = pd.read_csv(tau_folder / "tau_dependence.csv")
+    shards = tau_study.load_shards(shard_dir)
     panels = tau_study.choose_panels(tau_study.per_run(curves, shards))
     args = SimpleNamespace(**tau_study.STUDY, num_sites=[paper.MAIN_N],
-                           shard_dir=str(tau_study.DEFAULT_SHARDS))
+                           shard_dir=str(shard_dir))
     cells = {study.cell_key(cell): cell for cell in study.study_cells(args)}
     return [(run, cells[tuple(run[:-1])], int(run[-1])) for run in panels]
 
@@ -229,7 +228,10 @@ def write_labels(runs: list, traces: list, path: Path) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
-                        help="folder the figure and its data are written to")
+                        help="folder the figure and its data are written to, and in "
+                             "which TauDependence.py has written tau_dependence.csv")
+    parser.add_argument("--shards", type=Path, default=tau_study.DEFAULT_SHARDS,
+                        help="shard folder of the study")
     parser.add_argument("--format", default="pdf", choices=("pdf", "png", "svg"),
                         help="file format of the figure")
     return parser
@@ -238,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     args.output.mkdir(parents=True, exist_ok=True)
-    runs = example_runs()
+    runs = example_runs(args.shards, args.output)
     traces = []
     for run, cell, initial_state in runs:
         traces.append(trace(cell, initial_state))

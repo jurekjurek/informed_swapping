@@ -17,7 +17,12 @@ from scipy.sparse import issparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import expm as sparse_expm, expm_multiply
 
-from Subspace import GrowingProjection, lowest_eigenpair
+from Subspace import (TIE_TOLERANCE, GrowingProjection, lowest_eigenpair,
+                      lowest_eigenspace_fidelity)
+
+# Significant digits of the t that optimize_general extrapolates between grid
+# points, so that it is the same number on every machine.
+REFINED_T_DIGITS = 3
 
 # Why a run stopped, stored in ``SKQD.termination`` after every run.
 #
@@ -268,19 +273,19 @@ class SKQD:
             state = np.asarray(self.evolve(state, t)).ravel()
             yield np.abs(state) ** 2
 
-    def _draw(self, probabilities: np.ndarray, n_shots: int):
+    def _draw(self, probabilities: np.ndarray, n_shots: int, rng=np.random):
         """
         ``n_shots`` basis states drawn from ``probabilities``, or None if it is zero.
 
         Sampling straight from the cumulative distribution skips the validation
-        and the internal copies of np.random.choice while drawing from the same
-        stream.
+        and the internal copies of np.random.choice. ``rng`` is a
+        ``np.random.Generator``, or the global stream by default.
         """
         cumulative = np.cumsum(probabilities)
         total = cumulative[-1]
         if not (total > 0.0):
             return None
-        draws = np.random.random_sample(n_shots) * total
+        draws = rng.random(n_shots) * total
         return np.minimum(np.searchsorted(cumulative, draws, side="right"),
                           self.dimension - 1)
 
@@ -379,13 +384,10 @@ class SKQD:
             if covered_mass + 1e-12 < sorted_targets[next_target]:
                 continue
 
-            # Diagonalize the projected Hamiltonian to find the ground state.
-            _, ground_state_vector = lowest_eigenpair(projection.block)
-
-            # Only the pooled entries of the embedded ground state are non-zero,
-            # so the overlap is an O(k) inner product rather than an O(N) one.
-            fidelity = np.abs(np.vdot(ground_state_vector,
-                                      correct_state[projection.pool])) ** 2
+            # Fidelity of the lowest eigenspace of the projected Hamiltonian.
+            # Only the pooled entries of the ground state enter.
+            fidelity = lowest_eigenspace_fidelity(projection.block,
+                                                  correct_state[projection.pool])
 
             while (next_target < sorted_targets.size
                    and fidelity >= sorted_targets[next_target]):
@@ -412,7 +414,8 @@ class SKQD:
               correct_state: np.ndarray,
               max_pool_size: int | None = None,
               budgets: np.ndarray | None = None,
-              max_iterations: int = DEFAULT_MAX_ITERATIONS) -> tuple[np.ndarray, np.ndarray]:
+              max_iterations: int = DEFAULT_MAX_ITERATIONS,
+              seed=None) -> tuple[np.ndarray, np.ndarray]:
         """
         Run SKQD until it cannot improve any more, recording the whole trajectory.
 
@@ -447,10 +450,17 @@ class SKQD:
         cheap and an unaffordable study, since a run to pool size K would
         otherwise pay K / n_shots growing solves and the parameter scan repeats
         that for every point of its grid.
+
+        ``seed`` (an int or a sequence of ints) gives the run a random generator
+        of its own; without it the shots come from the global stream. With the
+        global stream, a run that stops a step earlier or later -- which the
+        convergence test above can decide on round-off -- shifts the shots of
+        every run after it, so their results become machine-dependent too.
         """
         initial_state_index = int(initial_state_index)
         n_shots = int(n_shots)
         max_iterations = int(max_iterations)
+        rng = np.random if seed is None else np.random.default_rng(seed)
 
         projection = self.projection
         projection.reset()
@@ -487,7 +497,7 @@ class SKQD:
             # Sample n_shots states according to the probability distribution of
             # the next evolved state.
             self.iterations += 1
-            sampled_indices = self._draw(next(trajectory), n_shots)
+            sampled_indices = self._draw(next(trajectory), n_shots, rng)
             if sampled_indices is None:
                 break
 
@@ -500,13 +510,10 @@ class SKQD:
             uncovered[fresh] = 0.0
 
             if budgets is None:
-                # Diagonalize the projected Hamiltonian to find the ground state.
-                _, ground_state_vector = lowest_eigenpair(projection.block)
-
-                # Only the pooled entries of the embedded ground state are non-zero,
-                # so the overlap is an O(k) inner product rather than an O(N) one.
-                fidelity = np.abs(np.vdot(ground_state_vector,
-                                          correct_state[projection.pool])) ** 2
+                # Fidelity of the lowest eigenspace of the projected Hamiltonian.
+                # Only the pooled entries of the ground state enter.
+                fidelity = lowest_eigenspace_fidelity(projection.block,
+                                                      correct_state[projection.pool])
                 fidelities.append(fidelity)
                 if 1.0 - fidelity <= CONVERGED_INFIDELITY:
                     self.termination = CONVERGED
@@ -517,9 +524,8 @@ class SKQD:
             # the rare convergence test.
             uncovered_mass = uncovered.sum()
             if uncovered_mass <= next_check:
-                _, ground_state_vector = lowest_eigenpair(projection.block)
-                fidelity = np.abs(np.vdot(ground_state_vector,
-                                          correct_state[projection.pool])) ** 2
+                fidelity = lowest_eigenspace_fidelity(projection.block,
+                                                      correct_state[projection.pool])
                 if 1.0 - fidelity <= CONVERGED_INFIDELITY:
                     self.termination = CONVERGED
                     break
@@ -540,9 +546,8 @@ class SKQD:
 
         for size in wanted:
             size = int(size)
-            _, ground_state_vector = lowest_eigenpair(projection.prefix_block(size))
-            fidelities.append(np.abs(np.vdot(ground_state_vector,
-                                             correct_state[projection.pool[:size]])) ** 2)
+            fidelities.append(lowest_eigenspace_fidelity(projection.prefix_block(size),
+                                                         correct_state[projection.pool[:size]]))
 
         return wanted, np.array(fidelities)
 
@@ -708,7 +713,8 @@ class SKQD:
                       shot_values: tuple = (10, 30, 100, 300, 1000),
                       n_repeats: int = 3,
                       budgets: np.ndarray | None = None,
-                      max_iterations: int = DEFAULT_MAX_ITERATIONS) -> tuple:
+                      max_iterations: int = DEFAULT_MAX_ITERATIONS,
+                      seed=None) -> tuple:
         """
         Like ``optimize_many``, but for a fixed budget of unique bitstrings:
         minimize the mean infidelity along the whole trajectory, read at
@@ -731,13 +737,25 @@ class SKQD:
         a strongly correlated early distribution, against many narrow ones -- and
         overshooting the budget in one coarse jump is paid for rather than free.
 
+        With ``seed`` (a sequence of ints), repeat r of the k-th grid point
+        draws its shots from a generator seeded with ``(*seed, k, r)``, and of
+        the extrapolated point with ``(*seed, len(grid), r)``, so no run can
+        shift the shots of another. Scores within TIE_TOLERANCE of each other
+        count as equal: the first of them in grid order wins, and the
+        extrapolated point has to be better by more than that. The
+        extrapolated t is rounded to REFINED_T_DIGITS significant digits: the
+        parabola amplifies the round-off of the scores, to about 1e-12 in t,
+        and a t that differs in its last digits shifts the shot distributions
+        enough to flip a draw now and then.
+
         Returns ``(best_t, best_n_shots)``.
         """
         if budgets is None:
             budgets = [max_pool_size]
+        grid = [(t, n_shots) for t in t_values for n_shots in shot_values]
         cache = {}
 
-        def objective(t: float, n_shots: int) -> float:
+        def objective(t: float, n_shots: int, slot: int) -> float:
             """Mean infidelity over the budgets and the repeats."""
             key = (float(t), int(n_shots))
             if key not in cache:
@@ -747,29 +765,33 @@ class SKQD:
                     1.0 - fidelity_at_budget(*self.full_skqd_run(
                         initial_state_index, float(t), int(n_shots), correct_state,
                         max_pool_size=max_pool_size, budgets=budgets,
-                        max_iterations=max_iterations),
+                        max_iterations=max_iterations,
+                        seed=None if seed is None else [*seed, slot, repeat]),
                         budgets)
-                    for _ in range(n_repeats)
+                    for repeat in range(n_repeats)
                 ]))
             return cache[key]
 
         # Scan the full grid once.
-        scores = {(t, n_shots): objective(t, n_shots)
-                  for t in t_values for n_shots in shot_values}
+        scores = {key: objective(*key, slot) for slot, key in enumerate(grid)}
 
-        best_t, best_shots = min(scores, key=scores.get)
+        lowest = min(scores.values())
+        best_t, best_shots = next(key for key in grid
+                                  if scores[key] - lowest <= TIE_TOLERANCE * abs(lowest))
         best_infidelity = scores[(best_t, best_shots)]
 
         # Extrapolate along each axis through the grid optimum
         refined_t = self._parabolic_minimum(t_values, best_t,
                                             lambda x: scores[(x, best_shots)])
+        refined_t = float(f"{refined_t:.{REFINED_T_DIGITS}g}")
         refined_shots = self._parabolic_minimum(shot_values, best_shots,
                                                 lambda x: scores[(best_t, x)])
         refined_shots = max(1, int(round(refined_shots)))
 
         # Only keep the extrapolated point if it actually beats the grid.
         if (refined_t, refined_shots) != (best_t, best_shots):
-            if objective(refined_t, refined_shots) < best_infidelity:
+            refined = objective(refined_t, refined_shots, len(grid))
+            if refined < best_infidelity - TIE_TOLERANCE * abs(best_infidelity):
                 best_t, best_shots = float(refined_t), refined_shots
 
         return (float(best_t), int(best_shots))

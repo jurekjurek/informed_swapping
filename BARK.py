@@ -16,7 +16,38 @@ import heapq
 import numpy as np
 from scipy.sparse.linalg import lobpcg
 
-from Subspace import GrowingProjection, lowest_eigenpair
+from Subspace import (TIE_TOLERANCE, GrowingProjection, lowest_eigenpair,
+                      lowest_eigenspace_fidelity)
+
+
+def pop_best(queue: list, memory: dict):
+    """
+    Remove the best candidate from ``memory`` and return it as ``(key, state)``.
+
+    ``queue`` is a heap of ``(key, state)``, lower key is better, whose entries
+    are valid only while ``memory[state] == key``; outdated ones are dropped.
+    Keys within TIE_TOLERANCE of the lowest one, relative to it, count as tied,
+    and among them the smallest basis-state index wins -- see TIE_TOLERANCE for
+    why exact float comparison would make the choice machine-dependent. Returns
+    None once no valid entry is left.
+    """
+    tied = []
+    while queue:
+        key, state = heapq.heappop(queue)
+        if memory.get(state) != key:
+            continue
+        if tied and key - tied[0][0] > TIE_TOLERANCE * abs(tied[0][0]):
+            heapq.heappush(queue, (key, state))
+            break
+        tied.append((key, state))
+    if not tied:
+        return None
+    best = min(tied, key=lambda entry: entry[1])
+    for entry in tied:
+        if entry is not best:
+            heapq.heappush(queue, entry)
+    del memory[best[1]]
+    return best
 
 
 class BARK:
@@ -143,6 +174,14 @@ class BARK:
     # ------------------------------------------------------------------ #
     # Diagonalization
     # ------------------------------------------------------------------ #
+
+    def subspace_fidelity(self, block: np.ndarray, target: np.ndarray) -> float:
+        """
+        Fidelity of the pool, see ``Subspace.lowest_eigenspace_fidelity``. A
+        method, like ``lowest_eigenpair``, so that callers that only want the
+        selection can stub it out.
+        """
+        return lowest_eigenspace_fidelity(block, target)
 
     def lowest_eigenpair(self, projected_hamiltonian: np.ndarray,
                          previous_vector: np.ndarray | None = None):
@@ -275,17 +314,13 @@ class BARK:
             # Take the state with the lowest potential as potential is a proxy for
             # energy lowering. The heap replaces a linear scan over a dict that
             # grows to O(N) entries; stale pushes are discarded on the way out.
-            last_state = None
-            while queue:
-                potential, state = heapq.heappop(queue)
-                if memory.get(state) == potential:
-                    del memory[state]   # avoid re-selection
-                    last_state = state
-                    break
+            # Ties go to the smallest state, see ``pop_best``.
+            best = pop_best(queue, memory)
 
             # No new states were found: every remaining target is unreachable.
-            if last_state is None:
+            if best is None:
                 break
+            last_state = best[1]
 
             pool_states.add(last_state)
             projection.extend([last_state])
@@ -304,8 +339,8 @@ class BARK:
             # Calculate fidelity with the correct state. Only the pooled entries
             # of the approximation are non-zero, so this is an O(k) inner product
             # rather than an O(N) one.
-            fidelity = np.abs(np.vdot(ground_state_vector,
-                                      correct_state[projection.pool])) ** 2
+            fidelity = self.subspace_fidelity(projection.block,
+                                              correct_state[projection.pool])
 
             while (next_target < sorted_targets.size
                    and fidelity >= sorted_targets[next_target]):
@@ -381,12 +416,10 @@ class BARK:
                 weights = np.abs(np.fromiter(memory.values(), dtype=float) - new_energy)
                 last_state = int(np.random.choice(list(memory), p=weights / weights.sum() if weights.sum() > 0 else None))
                 del memory[last_state]
-            while queue and last_state is None:
-                potential, state = heapq.heappop(queue)
-                if memory.get(state) == potential:
-                    del memory[state]   # avoid re-selection
-                    last_state = state
-                    break
+            if last_state is None:
+                # Lowest potential; ties go to the smallest state, see ``pop_best``.
+                best = pop_best(queue, memory)
+                last_state = None if best is None else best[1]
 
             # No new states were found: every remaining target is unreachable.
             if last_state is None:
@@ -413,7 +446,8 @@ class BARK:
             # Calculate fidelity with the correct state. Only the pooled entries of the approximation are non-zero, so this is an O(k) inner product rather than an O(N) one.
             # Then save the fidelity for each pool size
             pool_sizes.append(projection.size)
-            fidelities.append(np.abs(np.vdot(ground_state_vector, correct_state[projection.pool])) ** 2)
+            fidelities.append(self.subspace_fidelity(projection.block,
+                                                     correct_state[projection.pool]))
 
         return np.array(pool_sizes), np.array(fidelities)
 
@@ -475,12 +509,10 @@ class BARK:
                 weights = -np.fromiter(memory.values(), dtype=float)
                 last_state = int(np.random.choice(list(memory), p=weights / weights.sum() if weights.sum() > 0 else None))
                 del memory[last_state]
-            while queue and last_state is None:
-                potential, state = heapq.heappop(queue)
-                if memory.get(state) == potential:
-                    del memory[state]   # avoid re-selection
-                    last_state = state
-                    break
+            if last_state is None:
+                # Lowest potential; ties go to the smallest state, see ``pop_best``.
+                best = pop_best(queue, memory)
+                last_state = None if best is None else best[1]
 
             # No new states were found: every remaining target is unreachable.
             if last_state is None:
@@ -499,13 +531,15 @@ class BARK:
             # Calculate fidelity with the correct state. Only the pooled entries of the approximation are non-zero, so this is an O(k) inner product rather than an O(N) one.
             # Then save the fidelity for each pool size
             pool_sizes.append(projection.size)
-            fidelities.append(np.abs(np.vdot(ground_state_vector, correct_state[projection.pool])) ** 2)
+            fidelities.append(self.subspace_fidelity(projection.block,
+                                                     correct_state[projection.pool]))
 
         return np.array(pool_sizes), np.array(fidelities)
 
     def imaginary_time_bark_run(self, correct_state: np.ndarray, initial_state_index: int,
                                 max_pool_size: int | None = None,
-                                tau: float = 0.3) -> tuple[np.ndarray, np.ndarray]:
+                                tau: float = 0.3,
+                                budgets: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         """
         Run Imaginary-Time BARK.
 
@@ -516,7 +550,11 @@ class BARK:
         removed from C and added to P. With ``stochastic=True`` the next state is
         instead sampled with probability proportional to C(x).
 
-        Returns ``(pool_sizes, fidelities)`` like ``full_bark_run``.
+        Returns ``(pool_sizes, fidelities)`` like ``full_bark_run``. The selection
+        never reads the diagonalization, so with ``budgets`` the run skips it and
+        the fidelity is computed afterwards, exactly (``eigh``), only at the pool
+        sizes ``fidelity_at_budget`` reads at those budgets and at the final pool
+        -- as ``SKQD.full_skqd_run`` does.
         """
         initial_state_index = int(initial_state_index)
         projection = self.projection
@@ -536,7 +574,7 @@ class BARK:
         # updated with each newly pooled state is exact.
         anchor_energy = float(self._diagonal[initial_state_index])
 
-        memory = {}          # state -> C(x), the largest weight seen so far
+        memory = {}          # state -> -C(x), minus the largest weight seen so far
         queue = []           # heap of (-C(x), state), lazily invalidated
         last_state = initial_state_index
         previous_vector = None  # warm start for the next diagonalization
@@ -553,27 +591,24 @@ class BARK:
             weights = self.imaginary_time_weights(candidates, couplings[keep],
                                                   anchor_energy, tau)
 
-            # C(x) = max(C(x), q(x))
+            # C(x) = max(C(x), q(x)), kept as -C(x) so that lower is better
             for state, weight in zip(candidates.tolist(), weights.tolist()):
-                if state not in memory or weight > memory[state]:
-                    memory[state] = weight
+                if state not in memory or -weight < memory[state]:
+                    memory[state] = -weight
                     heapq.heappush(queue, (-weight, state))
 
-            # x' = argmax_x C(x). The heap is a max-heap via the negated weight;
-            # stale pushes are discarded on the way out.
+            # x' = argmax_x C(x), ties to the smallest state (``pop_best``); it
+            # is removed from C.
             last_state = None
             if self.stochastic and memory:
                 # Sample from memory with probability proportional to C(x).
-                sample_weights = np.fromiter(memory.values(), dtype=float)
+                sample_weights = -np.fromiter(memory.values(), dtype=float)
                 total = sample_weights.sum()
                 last_state = int(np.random.choice(list(memory), p=sample_weights / total if total > 0 else None))
                 del memory[last_state]
-            while queue and last_state is None:
-                negative_weight, state = heapq.heappop(queue)
-                if memory.get(state) == -negative_weight:
-                    del memory[state]   # remove x' from C
-                    last_state = state
-                    break
+            if last_state is None:
+                best = pop_best(queue, memory)
+                last_state = None if best is None else best[1]
 
             # No new states were found: every remaining target is unreachable.
             if last_state is None:
@@ -582,6 +617,9 @@ class BARK:
             pool_states.add(last_state)
             projection.extend([last_state])
             anchor_energy = min(anchor_energy, float(self._diagonal[last_state]))
+            pool_sizes.append(projection.size)
+            if budgets is not None:
+                continue
 
             # Diagonalize the projected Hamiltonian to find the ground state.
             # The pool grows by one state appended at the end, so the previous ground state is a valid warm start for the enlarged block.
@@ -591,11 +629,18 @@ class BARK:
             last_approximation[projection.pool] = ground_state_vector
 
             # Calculate fidelity with the correct state. Only the pooled entries of the approximation are non-zero, so this is an O(k) inner product rather than an O(N) one.
-            # Then save the fidelity for each pool size
-            pool_sizes.append(projection.size)
-            fidelities.append(np.abs(np.vdot(ground_state_vector, correct_state[projection.pool])) ** 2)
+            fidelities.append(self.subspace_fidelity(projection.block,
+                                                     correct_state[projection.pool]))
 
-        return np.array(pool_sizes), np.array(fidelities)
+        if budgets is None or not pool_sizes:
+            return np.array(pool_sizes), np.array(fidelities)
+        sizes = np.array(pool_sizes)
+        reached = np.searchsorted(sizes, budgets, side="right")
+        wanted = np.unique(np.append(sizes[reached[reached > 0] - 1], sizes[-1]))
+        for size in wanted:
+            fidelities.append(self.subspace_fidelity(projection.prefix_block(int(size)),
+                                                     correct_state[projection.pool[:size]]))
+        return wanted, np.array(fidelities)
 
     def test_run(self, target_fidelity: float, correct_state: np.ndarray,
                  initial_state_index: int):
