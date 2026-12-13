@@ -1,0 +1,9 @@
++ python TauDependence.py --shards bitstring_shards_heisenberg_v6 --output PaperFigures_v6
++ python WeightTrace.py --shards bitstring_shards_heisenberg_v6 --output PaperFigures_v6
++ [[ -n CodeToPublish ]]
++ python ExportPublishedData.py bitstring_shards_heisenberg_v6 CodeToPublish/data/heisenberg_results.csv.gz
++ cd CodeToPublish
++ python make_figures.py
++ python guided_sparse_49q.py
++ cp CodeToPublish/figures/bark_vs_skqd_energy_error.pdf PaperFigures_v6/
++ exit 0

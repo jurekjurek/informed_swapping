@@ -1,0 +1,106 @@
+Dropped 0 of 1194 cells with a trivial ground state
+Dropped 32 of 1194 cells with a gap below 0.0001
+IT-BARK at 7 tau on 80 runs, 16 processes
+  1/80 runs
+  2/80 runs
+  3/80 runs
+  4/80 runs
+  5/80 runs
+  6/80 runs
+  7/80 runs
+  8/80 runs
+  9/80 runs
+  10/80 runs
+  11/80 runs
+  12/80 runs
+  13/80 runs
+  14/80 runs
+  15/80 runs
+  16/80 runs
+  17/80 runs
+  18/80 runs
+  19/80 runs
+  20/80 runs
+  21/80 runs
+  22/80 runs
+  23/80 runs
+  24/80 runs
+  25/80 runs
+  26/80 runs
+  27/80 runs
+  28/80 runs
+  29/80 runs
+  30/80 runs
+  31/80 runs
+  32/80 runs
+  33/80 runs
+  34/80 runs
+  35/80 runs
+  36/80 runs
+  37/80 runs
+  38/80 runs
+  39/80 runs
+  40/80 runs
+  41/80 runs
+  42/80 runs
+  43/80 runs
+  44/80 runs
+  45/80 runs
+  46/80 runs
+  47/80 runs
+  48/80 runs
+  49/80 runs
+  50/80 runs
+  51/80 runs
+  52/80 runs
+  53/80 runs
+  54/80 runs
+  55/80 runs
+  56/80 runs
+  57/80 runs
+  58/80 runs
+  59/80 runs
+  60/80 runs
+  61/80 runs
+  62/80 runs
+  63/80 runs
+  64/80 runs
+  65/80 runs
+  66/80 runs
+  67/80 runs
+  68/80 runs
+  69/80 runs
+  70/80 runs
+  71/80 runs
+  72/80 runs
+  73/80 runs
+  74/80 runs
+  75/80 runs
+  76/80 runs
+  77/80 runs
+  78/80 runs
+  79/80 runs
+  80/80 runs
+Wrote PaperFigures_v6/tau_dependence.csv
+tau = 0.3 against the study's IT-BARK curves: 100.0% of the points agree to 1e-06 in F; 0 of 80 runs differ somewhere, by at most 9.9e-10
+Wrote PaperFigures_v6/figA5_tau_dependence.pdf
+Wrote PaperFigures_v6/figA5_tau_dependence_runs.pdf
+Wrote PaperFigures_v6/tau_dependence_labels.txt
+Dropped 0 of 1194 cells with a trivial ground state
+Dropped 32 of 1194 cells with a gap below 0.0001
+traced {'Hamiltonian_Index': 4, 'Number_of_Sites': 12, 'Dimensions': 2, 'Delta': 10.0, 'J': -0.843662, 'Bx': 2.180466, 'By': 0.0, 'Bz': 0.423141, 'Max_Distance': 1, 'Initial_State_Index': 32}
+traced {'Hamiltonian_Index': 10, 'Number_of_Sites': 12, 'Dimensions': 1, 'Delta': 2.0, 'J': -0.306915, 'Bx': 0.591268, 'By': 0.0, 'Bz': 1.778477, 'Max_Distance': 1, 'Initial_State_Index': 64}
+traced {'Hamiltonian_Index': 3, 'Number_of_Sites': 12, 'Dimensions': 1, 'Delta': 5.0, 'J': -0.212152, 'Bx': 0.167013, 'By': 0.0, 'Bz': 0.006529, 'Max_Distance': 1, 'Initial_State_Index': 1}
+Wrote PaperFigures_v6/weight_trace.csv
+Wrote PaperFigures_v6/weight_trace.pdf
+Wrote PaperFigures_v6/weight_trace_labels.txt
+40 shards, 17280 runs, 1283040 rows -> CodeToPublish/data/heisenberg_results.csv.gz
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/fig1_system_size.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/fig2_ground_state_density.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/fig3_initial_overlap.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/figA1_lattice_dimension.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/figA2_ground_state_density_other_N.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/figA3_initial_overlap_other_N.pdf
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/figA4_choice_of_statistic.pdf
+E_0 = -85.586625069865; BARK is exact from K = 512
+Wrote /home/erosanow_hpc/informed_swapping/CodeToPublish/figures/bark_vs_skqd_energy_error.pdf

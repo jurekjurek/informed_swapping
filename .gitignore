@@ -28,7 +28,8 @@ experiments/bark_variant_results*/
 
 # Ignore all Jupyter Notebooks
 *.ipynb
-.ipynb_checkpoints/equal_bitstrings_heisenberg_results_wd.csv
+.ipynb_checkpoints/
+equal_bitstrings_heisenberg_results_wd.csv
 equal_bitstrings_heisenberg_results_tv.csv
 equal_bitstrings_heisenberg_results_wd.csv
 equal_bitstrings_heisenberg_results_balanced.csv
@@ -37,3 +38,4 @@ equal_bitstrings_heisenberg_results_balanced_runs.csv
 
 # too large for GitHub (>100 MB)
 equal_bitstrings_heisenberg_results_v5.csv
+equal_bitstrings_heisenberg_results_v6.csv
