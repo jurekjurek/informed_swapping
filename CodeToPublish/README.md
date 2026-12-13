@@ -54,6 +54,9 @@ The results are the same on every machine, up to round-off:
   the smallest bitstring, the first grid point. In these symmetric Hamiltonians
   many candidates are exactly equal, and which of them comes out ahead by a few
   ulps depends on the numpy, scipy and qiskit versions.
+- The t that SKQD's parabolic refinement finds between grid points is rounded
+  to three significant digits; unrounded, it differs in its last digits from
+  machine to machine.
 - Where the lowest eigenvalue of H projected onto the pool is degenerate, the
   fidelity is that of the whole lowest eigenspace, not of one of its
   eigenvectors, which would be an arbitrary choice.
