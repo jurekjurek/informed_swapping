@@ -13,6 +13,7 @@ python guided_sparse_49q.py           # figures/bark_vs_skqd_energy_error.pdf (~
 | File | Content |
 | --- | --- |
 | `protocols.py` | Imaginary-time BARK and SKQD |
+| `LICENSE` | Apache License 2.0, for the code |
 | `run_study.py` | Generates `data/heisenberg_results.csv.gz` |
 | `make_figures.py` | Figs. 1–3 and A1–A4 from `data/heisenberg_results.csv.gz` |
 | `guided_sparse_49q.py` | Runs BARK on the 49-qubit Hamiltonian and plots it against SKQD |
@@ -62,3 +63,9 @@ The results are the same on every machine, up to round-off:
   eigenvectors, which would be an arbitrary choice.
 - Every SKQD run draws its shots from a generator of its own, seeded with the
   hash `cell_seed` of the Hamiltonian, the initial state and the run.
+
+## License
+
+The code is licensed under the Apache License 2.0 (`LICENSE`). The 49-qubit
+Hamiltonian and initial state come from quantum-advantage-tracker under the same
+license (`data/LICENSE-49Q_v1`).
