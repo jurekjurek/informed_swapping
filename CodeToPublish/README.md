@@ -18,7 +18,7 @@ python guided_sparse_49q.py           # figures/bark_vs_skqd_energy_error.pdf (~
 | `make_figures.py` | Figs. 1–3 and A1–A4 from `data/heisenberg_results.csv.gz` |
 | `guided_sparse_49q.py` | Runs BARK on the 49-qubit Hamiltonian and plots it against SKQD |
 | `data/heisenberg_selection.csv` | The 4679 Hamiltonians (couplings `J_Per_Distance` = J_1;J_2;..., fields, lattice) and the initial states of their 17280 runs |
-| `data/heisenberg_results.csv.gz` | Fidelity of BARK, SKQD and the ceiling at 30 budgets K per run |
+| `data/heisenberg_results.csv.gz` | Fidelity of BARK, SKQD and the ceiling at 30 budgets D per run |
 | `data/49Q_v1_*.npy` | Hamiltonian and initial state of Kirby et al., from [quantum-advantage-tracker](https://github.com/quantum-advantage-tracker/quantum-advantage-tracker.github.io/tree/main/data/variational-problems/hamiltonians/guided_sparse_ground_state_problem/49Q_v1) (Apache-2.0, see `data/LICENSE-49Q_v1`) |
 | `data/skqd_49q_energy_error_digitized.csv` | SKQD energy error against subspace dimension, digitized from arXiv:2603.03496 |
 
@@ -33,8 +33,8 @@ one algorithm and one budget:
 | `Ground_State_Density` | Fraction of basis states with ground-state weight above 0.1 / 2^N |
 | `Gap` | E_1 - E_0 |
 | `Initial_State_Index`, `Overlap` | Initial basis state b_0 and its ground-state weight |
-| `Algorithm` | `BARK`, `SKQD` (mean fidelity of three runs) or `Ceiling` (sum of the K largest ground-state weights) |
-| `Budget`, `Fidelity` | Number of bitstrings K and the fidelity reached with them |
+| `Algorithm` | `BARK`, `SKQD` (mean fidelity of three runs) or `Ceiling` (sum of the D largest ground-state weights) |
+| `Budget`, `Fidelity` | Number of bitstrings D and the fidelity reached with them |
 
 To regenerate it (about 5000 CPU hours, split into independent jobs):
 

@@ -14,7 +14,7 @@ Lines: imaginary-time BARK at tau = 0.01, 0.1, 0.3, 1, 10 (light to dark); SKQD 
 Panels: the clean runs (no rise of 1 - F by more than a factor 2 between budgets) at quantiles 0.5, 0.9, 1 of the spread over tau.
 
 Sample: 80 random runs at N = 12 from study v6 (67 clean), tau = 0.001, 0.01, 0.1, 0.3, 1, 10, 100.
-Average of log10(1 - F) along K / 2^N, 1 - F floored at 1e-10; its spread over tau, in decades:
+Average of log10(1 - F) along D / 2^N, 1 - F floored at 1e-10; its spread over tau, in decades:
   25% quantile 0.00, 50% quantile 0.00, 75% quantile 0.08, 90% quantile 0.40, max 2.46
 Of the runs, 78% change by less than 0.1 decades over all tau.
 Against the default: tau = 0.01 is better than tau = 0.3 by more than 0.1 decades in 9% of the runs, worse in 6%; tau = 10 is better than tau = 0.3 by more than 0.1 decades in 2% of the runs, worse in 5%.

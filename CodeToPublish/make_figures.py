@@ -6,7 +6,7 @@ data/heisenberg_results.csv.gz (written by run_study.py).
     python make_figures.py --format png
 
 Each panel shows the median infidelity 1 - F over the runs against the number
-of bitstrings K / 2^N, with the 45%-55% quantiles of log(1 - F) as a band, and
+of bitstrings D / 2^N, with the 45%-55% quantiles of log(1 - F) as a band, and
 underneath the fraction of runs that have converged (1 - F < 1e-4).
 """
 import argparse
@@ -273,7 +273,7 @@ def paired_figure(rows: list, row_labels: list = None) -> plt.Figure:
             bottom[c].axis("off")
 
     for ax in axes[-1]:
-        ax.set_xlabel(r"Bitstrings $K/2^N$")
+        ax.set_xlabel(r"Bitstrings $D/2^N$")
     share_ylimits(drawn[draw_infidelity], drawn[draw_converged])
     figure_legend(fig, legend_axis)
     return fig
@@ -339,7 +339,7 @@ def statistic_figure(data) -> plt.Figure:
         ax.set_xlim(*budget_limits(group))
         ax.set_title(f"({letter})", loc="left", fontweight="bold")
         ax.set_title(label)
-        ax.set_xlabel(r"Bitstrings $K/2^N$")
+        ax.set_xlabel(r"Bitstrings $D/2^N$")
     axes[0].set_ylabel(r"Infidelity $1-F$")
     share_ylimits(list(axes))
     figure_legend(fig, axes[0])

@@ -1,7 +1,7 @@
 """
 Imaginary-time BARK and SKQD on a sparse Hamiltonian H (scipy CSR, 2^N x 2^N).
 
-Both protocols grow a pool of basis states. The quality of a pool of K states
+Both protocols grow a pool of basis states. The quality of a pool of D states
 is the fidelity of the lowest eigenspace of H projected onto it with the
 exact ground state (that of the lowest eigenvector, unless it is degenerate).
 
@@ -145,7 +145,7 @@ def bark_pool(H, initial_state: int, max_pool_size: int, tau: float = DEFAULT_TA
 
 
 def bark_fidelities(H, initial_state, ground_state, budgets, tau=DEFAULT_TAU) -> np.ndarray:
-    """Fidelity of imaginary-time BARK with a budget of K bitstrings, for every K in budgets."""
+    """Fidelity of imaginary-time BARK with a budget of D bitstrings, for every D in budgets."""
     pool = bark_pool(H, initial_state, int(budgets[-1]), tau)
     sizes = np.minimum(budgets, pool.size)
     fidelity = {k: subspace_fidelity(H, pool[:k], ground_state) for k in np.unique(sizes)}

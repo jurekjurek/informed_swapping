@@ -8,8 +8,8 @@ Every row of data/heisenberg_selection.csv is one Hamiltonian (a "cell"),
 on an open chain or rectangle of N sites with bonds up to distance d_max,
 together with the basis states the runs start from. For every initial state,
 imaginary-time BARK, SKQD (hyperparameters tuned per run, then averaged over
-three runs) and the ceiling (the K largest ground-state weights) are read at 30
-log-spaced budgets K up to 2^N / 2.
+three runs) and the ceiling (the D largest ground-state weights) are read at 30
+log-spaced budgets D up to 2^N / 2.
 
 The full study takes a few thousand CPU hours, so it is split into jobs:
 

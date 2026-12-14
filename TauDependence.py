@@ -30,7 +30,7 @@ A detailed one, two columns wide, for the authors and the supplement:
 Panel (a) shows the whole sample, so that the three examples hide nothing: the
 reader sees where they sit, the most sensitive run included.
 
-Measure. A curve is summarized by its average log10(1 - F) along the K / 2^N
+Measure. A curve is summarized by its average log10(1 - F) along the D / 2^N
 axis of the figure -- the area under the
 curve as drawn, divided by the width of the axis -- with 1 - F floored at
 METRIC_FLOOR. Averaging over the log-spaced budget grid instead would put half
@@ -262,7 +262,7 @@ def log_infidelity(rows: pd.DataFrame, floor: float = paper.INFIDELITY_FLOOR) ->
 
 def along_axis(rows: pd.DataFrame, keys: list) -> pd.DataFrame:
     """
-    Per curve: the average of log10(1 - F) along K / 2^N, and the largest rise
+    Per curve: the average of log10(1 - F) along D / 2^N, and the largest rise
     of log10(1 - F) from one budget to the next, both with 1 - F floored at
     METRIC_FLOOR.
     """
@@ -277,7 +277,7 @@ def along_axis(rows: pd.DataFrame, keys: list) -> pd.DataFrame:
 
 def per_run(curves: pd.DataFrame, shards: pd.DataFrame) -> pd.DataFrame:
     """
-    One row per run: its average log10(1 - F) along K / 2^N at every tau
+    One row per run: its average log10(1 - F) along D / 2^N at every tau
     (columns named by tau) and for SKQD, the spread over tau, and whether the run
     is clean, i.e. free of level crossings.
     """
@@ -431,7 +431,7 @@ def draw(curves: pd.DataFrame, shards: pd.DataFrame, table: pd.DataFrame,
         ax.set_xlim(*paper.budget_limits(rows))
         ax.set_title(f"({letter})", loc="left", fontweight="bold")
         ax.set_title(title)
-        ax.set_xlabel(r"Bitstrings $K/2^N$")
+        ax.set_xlabel(r"Bitstrings $D/2^N$")
     axes[1].set_ylabel(r"Infidelity $1-F$")
     paper.figure_legend(fig, axes[1])
     return fig
@@ -496,7 +496,7 @@ def write_labels(table: pd.DataFrame, panels: list, curves: pd.DataFrame, compar
         "",
         f"Sample: {len(table)} random runs at N = {paper.MAIN_N} from study v6 "
         f"({int(table['Clean'].sum())} clean), tau = {', '.join(f'{t:g}' for t in taus)}.",
-        f"Average of log10(1 - F) along K / 2^N, 1 - F floored at {METRIC_FLOOR:g}; "
+        f"Average of log10(1 - F) along D / 2^N, 1 - F floored at {METRIC_FLOOR:g}; "
         "its spread over tau, in decades:",
         "  " + ", ".join(f"{q:.0%} quantile {table['Spread'].quantile(q):.2f}"
                          for q in (0.25, 0.5, 0.75, 0.9))

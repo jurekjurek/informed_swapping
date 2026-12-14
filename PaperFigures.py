@@ -13,7 +13,7 @@ the paper to ``PaperFigures/``, numbered in the order they appear:
     figA4_choice_of_statistic            median against mean, and the mean's floor dependence
 
 Every figure except A4 pairs two rows of panels per cluster of runs: the median
-infidelity 1 - F against the number of bitstrings K / 2^N with the band between the
+infidelity 1 - F against the number of bitstrings D / 2^N with the band between the
 BAND_QUANTILES around it, and below it the fraction of runs that have converged, i.e. reached
 1 - F < CONVERGED.
 
@@ -400,7 +400,7 @@ def paired_figure(name: str, rows: list, recorder: Recorder,
             bottom[c].axis("off")
 
     for ax in axes[-1]:
-        ax.set_xlabel(r"Bitstrings $K/2^N$")
+        ax.set_xlabel(r"Bitstrings $D/2^N$")
     share_ylimits(drawn[draw_infidelity], drawn[draw_converged])
     figure_legend(fig, legend_axis)
     return fig
@@ -512,7 +512,7 @@ def statistic_figure(data: pd.DataFrame, recorder: Recorder) -> plt.Figure:
         ax.set_xlim(*budget_limits(group))
         ax.set_title(f"({letter})", loc="left", fontweight="bold")
         ax.set_title(label)
-        ax.set_xlabel(r"Bitstrings $K/2^N$")
+        ax.set_xlabel(r"Bitstrings $D/2^N$")
         recorder.add("figA4_choice_of_statistic", letter, title, stats, Floor=floor)
     axes[0].set_ylabel(r"Infidelity $1-F$")
     share_ylimits(list(axes))

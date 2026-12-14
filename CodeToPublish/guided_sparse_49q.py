@@ -201,7 +201,7 @@ def bark_energy_error() -> pd.DataFrame:
     # E_0 lies between the lower bound and the lowest variational energy; they agree.
     E0 = ground_energy_lower_bound(raw[:, 0], raw[:, 1])
     assert energies.min() - E0 < EXACT, "E_0 is not certified"
-    print(f"E_0 = {E0:.12f}; BARK is exact from K = {np.argmax(energies - E0 < EXACT) + 1}")
+    print(f"E_0 = {E0:.12f}; BARK is exact from D = {np.argmax(energies - E0 < EXACT) + 1}")
     return pd.DataFrame({"Subspace_Dimension": np.arange(1, pool.size + 1),
                          "Energy_Error": energies - E0})
 

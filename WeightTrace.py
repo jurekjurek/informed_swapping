@@ -11,7 +11,7 @@ of the last pooled state l with
 with E_alpha the lowest diagonal energy in the pool, keeps the largest weight
 each candidate has ever had, C(x) = max(C(x), q(x)), and pools the candidate
 with the largest C. This script replays that selection at tau = TAU, logging
-every weight it computes, and draws per iteration, i.e. per pool size K:
+every weight it computes, and draws per iteration, i.e. per pool size D:
 
     - q(x) of every new neighbour scored in that iteration (cloud),
     - C of the state chosen in that iteration (line): the weight it was
@@ -180,7 +180,7 @@ def draw(traces: list) -> plt.Figure:
             axis.set_minor_locator(NullLocator())
         ax.set_title(f"({letter})", loc="left", fontweight="bold")
         ax.set_title(title)
-        ax.set_xlabel(r"Bitstrings $K$")
+        ax.set_xlabel(r"Bitstrings $D$")
     axes[0].set_ylabel("Weight")
     handles = [Line2D([], [], linestyle="none", marker="o", markersize=3, color=violet,
                       alpha=0.4),
@@ -194,7 +194,7 @@ def draw(traces: list) -> plt.Figure:
 
 def write_labels(runs: list, traces: list, path: Path) -> None:
     lines = [NAME, "",
-             f"IT-BARK at tau = {TAU:g}, replayed; per pool size K: q(x) of every new neighbour "
+             f"IT-BARK at tau = {TAU:g}, replayed; per pool size D: q(x) of every new neighbour "
              "of the last pooled state (cloud), C of the state chosen (line), and the true "
              f"ground-state weight of the state chosen (dots); weights below {WEIGHT_FLOOR:g} "
              "drawn at it.", ""]
@@ -209,7 +209,7 @@ def write_labels(runs: list, traces: list, path: Path) -> None:
             f"to distance {info['Max_Distance']}, J_1 = {info['J']:g}, B = ({info['Bx']:g}, "
             f"{info['By']:g}, {info['Bz']:g}), initial state {info['Initial_State_Index']} "
             f"(true weight {initial_weight:.3g})",
-            "      C of the state chosen at K = " + ", ".join(
+            "      C of the state chosen at D = " + ", ".join(
                 f"{size}: {at.loc[size, 'C']:.2g} (true weight {at.loc[size, 'True_Weight']:.2g})"
                 for size in QUOTED_SIZES if size in at.index),
             f"      {len(scored)} weights scored, {steps['New_Neighbours'].median():.0f} new "
